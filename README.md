@@ -55,6 +55,9 @@ tienen instalada tomen la versión nueva.
 
 ## APK para Android
 
+**Descargar:** [apk/Lienzo-1.0.apk](https://github.com/Bourskill/CALENDARIO/raw/main/apk/Lienzo-1.0.apk)
+(abrir el link desde el celular e instalar; Android pide permiso para apps de fuera de Play Store).
+
 La carpeta `android/` es la misma app web metida en una app Android con
 [Capacitor](https://capacitorjs.com). En el APK los avisos los programa Android, así que suenan
 aunque la app esté cerrada; exportar abre "Compartir". El puente con Android está en `nativo.js`.
