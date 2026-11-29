@@ -12,7 +12,9 @@ const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const COLORES = ['#2f6fde', '#e5484d', '#f76b15', '#d99a1e', '#30a46c', '#12a594', '#8e4ec6', '#d6409f', '#7c7a75'];
 const COLOR_TIPO = { evento: COLORES[0], cita: COLORES[6], tarea: COLORES[4] };
 const colorDe = ev => ev.color || COLOR_TIPO[ev.tipo] || COLORES[0];
-const PASO_IMAN = 24;
+const PASO_PUNTOS = 24;
+const W = L.ANCHO_MES, H = L.ALTO_MES;
+const unos = () => Array(12).fill(1);
 
 // ---------------------------------------------------------------------------
 // Estado y guardado (todo en el teléfono, localStorage)
@@ -25,8 +27,9 @@ function cargar() {
     eventos: [],
     posiciones: L.DISPOSICIONES.almanaque.posiciones(),
     capas: [...Array(12).keys()],
+    escalas: unos(),
     vista: null,
-    ajustes: { inicioSemana: 1, bloqueado: false, iman: false, avisoDefecto: 15, pistaVista: false },
+    ajustes: { inicioSemana: 1, bloqueado: false, guias: true, avisoDefecto: 15, pistaVista: false },
     ordenes: [],
     avisados: {},
   };
@@ -36,6 +39,9 @@ function cargar() {
       Object.assign(base, d, { ajustes: { ...base.ajustes, ...(d.ajustes || {}) } });
       if (!Array.isArray(base.posiciones) || base.posiciones.length !== 12) base.posiciones = L.DISPOSICIONES.almanaque.posiciones();
       if (!Array.isArray(base.capas) || base.capas.length !== 12) base.capas = [...Array(12).keys()];
+      if (!Array.isArray(base.escalas) || base.escalas.length !== 12) base.escalas = unos();
+      base.escalas = base.escalas.map(e => (Number.isFinite(e) ? L.limitarEscalaMes(e) : 1));
+      delete base.ajustes.iman; // la grilla imantada se reemplazó por las guías
     }
   } catch { /* datos dañados: se empieza de cero */ }
   return base;
@@ -57,6 +63,7 @@ function cambio() {
   guardar();
   dibujarMeses();
   if (abierta('hoja-mes')) dibujarMesGrande();
+  if (abierta('hoja-dia')) dibujarDiaHoras();
   if (abierta('hoja-agenda')) dibujarAgenda();
   programarAvisos();
 }
@@ -102,7 +109,7 @@ function dibujarMeses() {
     const actual = hoyK.startsWith(`${anio}-${String(m + 1).padStart(2, '0')}`) ? ' actual' : '';
     html += `<div class="mes${actual}" data-m="${m}" style="--tono:${tono(m)}">
       <div class="mes-cab"><span class="mes-nombre">${L.MESES[m]}</span><span class="mes-cuenta">${cuenta ? cuenta : ''}</span></div>
-      <div class="mes-sem">${cab}</div><div class="mes-dias">${dias}</div></div>`;
+      <div class="mes-sem">${cab}</div><div class="mes-dias">${dias}</div><span class="tirador" aria-hidden="true"></span></div>`;
   }
   mundo.innerHTML = html;
   posicionarTodos();
@@ -111,17 +118,20 @@ function dibujarMeses() {
 
 const tarjeta = m => mundo.children[m];
 
+const rect = m => L.rectMes(estado.posiciones[m], estado.escalas[m]);
+
 function posicionar(m) {
-  const el = tarjeta(m), p = estado.posiciones[m];
+  const el = tarjeta(m), p = estado.posiciones[m], e = estado.escalas[m];
   if (!el) return;
-  el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  // Se escala desde el centro (así "levantar" crece parejo); la esquina queda en p.
+  el.style.transform = `translate(${p.x + W * (e - 1) / 2}px, ${p.y + H * (e - 1) / 2}px) scale(${e})`;
   el.style.zIndex = estado.capas.indexOf(m) + 1;
 }
 function posicionarTodos() { for (let m = 0; m < 12; m++) posicionar(m); }
 
 function aplicarVista() {
   mundo.style.transform = `translate(${vista.x}px, ${vista.y}px) scale(${vista.escala})`;
-  const paso = PASO_IMAN * vista.escala;
+  const paso = PASO_PUNTOS * vista.escala;
   lienzo.style.setProperty('--paso', `${paso}px`);
   lienzo.style.setProperty('--px', `${vista.x % paso}px`);
   lienzo.style.setProperty('--py', `${vista.y % paso}px`);
@@ -147,18 +157,18 @@ function animar(fn) {
 }
 
 function encuadrarTodo(conAnimacion = true) {
-  const hacer = () => { vista = L.encuadrar(L.caja(estado.posiciones), innerWidth, innerHeight); aplicarVista(); guardarVista(); };
+  const hacer = () => { vista = L.encuadrar(L.caja(estado.posiciones, estado.escalas), innerWidth, innerHeight); aplicarVista(); guardarVista(); };
   conAnimacion ? animar(hacer) : hacer();
 }
 
 function centrarEnMes(m) {
-  const p = estado.posiciones[m];
-  const escala = limitarEscala(Math.min((innerWidth - 40) / L.ANCHO_MES, (innerHeight - 220) / L.ALTO_MES, 1.6));
+  const r = rect(m);
+  const escala = limitarEscala(Math.min((innerWidth - 40) / r.w, (innerHeight - 220) / r.h, 1.6));
   animar(() => {
     vista = {
       escala,
-      x: innerWidth / 2 - (p.x + L.ANCHO_MES / 2) * escala,
-      y: (innerHeight - 30) / 2 - (p.y + L.ALTO_MES / 2) * escala,
+      x: innerWidth / 2 - (r.x + r.w / 2) * escala,
+      y: (innerHeight - 30) / 2 - (r.y + r.h / 2) * escala,
     };
     aplicarVista();
   });
@@ -171,7 +181,8 @@ function traerAlFrente(m) {
 }
 
 // --- Gestos: un dedo mueve el lienzo, mantener apretado un mes lo levanta,
-// dos dedos acercan/alejan. Con mouse, arrastrar un mes lo mueve directo.
+// dos dedos acercan/alejan. Con un mes levantado, un segundo dedo lo agranda o
+// achica. Con mouse, arrastrar un mes lo mueve directo y su esquina lo escala.
 
 const punteros = new Map();
 let gesto = null;
@@ -185,6 +196,14 @@ lienzo.addEventListener('pointerdown', e => {
   punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (punteros.size === 1) {
     const el = e.target.closest('.mes');
+    if (el && e.target.closest('.tirador') && !estado.ajustes.bloqueado) {
+      const m = +el.dataset.m;
+      gesto = { tipo: 'tamano', id: e.pointerId, m };
+      traerAlFrente(m);
+      el.classList.add('escalando');
+      lienzo.classList.add('arrastrando');
+      return;
+    }
     gesto = {
       tipo: 'pendiente', id: e.pointerId, x0: e.clientX, y0: e.clientY, vista0: { ...vista },
       m: el ? +el.dataset.m : null, dia: e.target.closest('[data-d]')?.dataset.d || null,
@@ -195,8 +214,18 @@ lienzo.addEventListener('pointerdown', e => {
     }
   } else if (punteros.size === 2) {
     clearTimeout(esperaLevantar);
-    if (gesto && gesto.tipo === 'tarjeta') soltar();
     const [a, b] = [...punteros.values()];
+    if (gesto && gesto.tipo === 'tarjeta') {
+      // Segundo dedo sobre un mes levantado: pellizcar cambia su tamaño.
+      const r = rect(gesto.m);
+      gesto = {
+        tipo: 'escalar', m: gesto.m, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+        e0: estado.escalas[gesto.m], centro: { x: r.x + r.w / 2, y: r.y + r.h / 2 },
+      };
+      dibujarGuias();
+      return;
+    }
+    if (gesto && gesto.tipo === 'tamano') return;
     gesto = { tipo: 'pellizco', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, c0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, vista0: { ...vista } };
   }
 });
@@ -216,7 +245,14 @@ lienzo.addEventListener('pointermove', e => {
     vista.y = gesto.vista0.y + p.y - gesto.y0;
     aplicarVista();
   } else if (gesto.tipo === 'tarjeta' && e.pointerId === gesto.id) {
+    gesto.libre = e.altKey;
     moverTarjeta(p.x, p.y);
+  } else if (gesto.tipo === 'escalar' && punteros.size >= 2) {
+    const [a, b] = [...punteros.values()];
+    escalarMes(gesto.m, gesto.e0 * Math.hypot(a.x - b.x, a.y - b.y) / gesto.d0, gesto.centro);
+  } else if (gesto.tipo === 'tamano' && e.pointerId === gesto.id) {
+    const w = aMundo(p.x, p.y), q = estado.posiciones[gesto.m];
+    escalarMes(gesto.m, Math.max((w.x - q.x) / W, (w.y - q.y) / H));
   } else if (gesto.tipo === 'pellizco' && punteros.size >= 2) {
     const [a, b] = [...punteros.values()];
     const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -235,8 +271,18 @@ function finPuntero(e) {
   if (!gesto) return;
   if (gesto.tipo === 'pendiente' && e.type === 'pointerup' && gesto.m != null) {
     abrirMes(anio, gesto.m, gesto.dia);
+    if (gesto.dia) abrirDia(gesto.dia);
   } else if (gesto.tipo === 'tarjeta' && e.pointerId === gesto.id) {
     soltar();
+  } else if (gesto.tipo === 'escalar' && punteros.size === 1) {
+    // Queda un dedo: el mes sigue levantado y se puede seguir arrastrando.
+    const [[id, p]] = [...punteros];
+    const w = aMundo(p.x, p.y), q = estado.posiciones[gesto.m];
+    gesto = { tipo: 'tarjeta', id, m: gesto.m, agarre: { x: w.x - q.x, y: w.y - q.y } };
+    moverTarjeta(p.x, p.y);
+    return;
+  } else if (gesto.tipo === 'escalar' || (gesto.tipo === 'tamano' && e.pointerId === gesto.id)) {
+    terminarEscala();
   } else if (gesto.tipo === 'pellizco' && punteros.size === 1) {
     // Queda un dedo: sigue moviendo el lienzo con ese.
     const [[id, p]] = [...punteros];
@@ -274,9 +320,63 @@ function levantar(x, y) {
 }
 
 function moverTarjeta(x, y) {
-  const w = aMundo(x, y);
-  estado.posiciones[gesto.m] = { x: Math.round(w.x - gesto.agarre.x), y: Math.round(w.y - gesto.agarre.y) };
-  posicionar(gesto.m);
+  const w = aMundo(x, y), m = gesto.m;
+  estado.posiciones[m] = { x: Math.round(w.x - gesto.agarre.x), y: Math.round(w.y - gesto.agarre.y) };
+  posicionar(m);
+  // Guías: calculan dónde va a quedar el mes al soltarlo.
+  gesto.destino = null;
+  if (estado.ajustes.guias && !gesto.libre) {
+    const otros = [];
+    for (let i = 0; i < 12; i++) if (i !== m) otros.push(rect(i));
+    const r = L.ajustarConGuias(rect(m), otros, 12 / vista.escala);
+    if (r.ajustado) gesto.destino = r;
+  }
+  dibujarGuias();
+}
+
+// Cambia el tamaño de un mes. Con `centro` lo mantiene en su lugar (pellizco);
+// sin él, la esquina de arriba a la izquierda queda fija (tirador).
+function escalarMes(m, escala, centro = null) {
+  let e = L.limitarEscalaMes(escala);
+  if (Math.abs(e - 1) < 0.05) e = 1; // el tamaño original "imanta"
+  e = Math.round(e * 100) / 100;
+  estado.escalas[m] = e;
+  if (centro) estado.posiciones[m] = { x: Math.round(centro.x - W * e / 2), y: Math.round(centro.y - H * e / 2) };
+  posicionar(m);
+  dibujarGuias();
+}
+
+function terminarEscala() {
+  const m = gesto.m;
+  tarjeta(m).classList.remove('levantado', 'escalando');
+  gesto = null;
+  dibujarGuias();
+  guardar();
+}
+
+// Capa de guías en coordenadas de pantalla (encima del lienzo).
+const capaGuias = $('#guias');
+function dibujarGuias() {
+  if (!gesto || !['tarjeta', 'escalar', 'tamano'].includes(gesto.tipo)) { capaGuias.innerHTML = ''; return; }
+  const { escala: s, x: vx, y: vy } = vista;
+  const sx = x => vx + x * s, sy = y => vy + y * s;
+  let html = '';
+  if (gesto.tipo === 'tarjeta' && gesto.destino) {
+    const d = gesto.destino, r = rect(gesto.m);
+    html += `<div class="fantasma" style="left:${sx(d.x)}px;top:${sy(d.y)}px;width:${r.w * s}px;height:${r.h * s}px"></div>`;
+    for (const g of d.guias) {
+      // eje x: una línea de alineación es vertical; un hueco entre meses, horizontal.
+      const vertical = (g.eje === 'x') === (g.tipo === 'linea');
+      const [x1, y1, x2, y2] = vertical
+        ? [sx(g.en), sy(g.desde), sx(g.en), sy(g.hasta)]
+        : [sx(g.desde), sy(g.en), sx(g.hasta), sy(g.en)];
+      html += `<div class="guia ${g.tipo} ${vertical ? 'v' : 'h'}" style="left:${Math.min(x1, x2)}px;top:${Math.min(y1, y2)}px;${vertical ? `height:${Math.abs(y2 - y1)}px` : `width:${Math.abs(x2 - x1)}px`}"></div>`;
+    }
+  } else if (gesto.tipo !== 'tarjeta') {
+    const r = rect(gesto.m);
+    html += `<div class="etiqueta-tamano" style="left:${sx(r.x + r.w / 2)}px;top:${sy(r.y)}px">${Math.round(estado.escalas[gesto.m] * 100)} %</div>`;
+  }
+  capaGuias.innerHTML = html;
 }
 
 // Al llevar un mes contra el borde de la pantalla, el lienzo se corre solo.
@@ -293,14 +393,17 @@ function bordes() {
 }
 
 function soltar() {
-  const m = gesto.m;
-  if (estado.ajustes.iman) {
-    const p = estado.posiciones[m];
-    estado.posiciones[m] = { x: Math.round(p.x / PASO_IMAN) * PASO_IMAN, y: Math.round(p.y / PASO_IMAN) * PASO_IMAN };
+  const m = gesto.m, el = tarjeta(m);
+  if (gesto.destino) {
+    // Se acomoda (con una animación corta) donde mostraban las guías.
+    estado.posiciones[m] = { x: gesto.destino.x, y: gesto.destino.y };
+    el.classList.add('asentando');
+    setTimeout(() => el.classList.remove('asentando'), 220);
     posicionar(m);
   }
-  tarjeta(m).classList.remove('levantado');
+  el.classList.remove('levantado');
   gesto = null;
+  dibujarGuias();
   if (!estado.ajustes.pistaVista) { estado.ajustes.pistaVista = true; mostrarPista(); }
   guardar();
 }
@@ -310,7 +413,9 @@ $('#pista').addEventListener('click', () => { estado.ajustes.pistaVista = true; 
 function mostrarPista() {
   const el = $('#pista');
   if (estado.ajustes.pistaVista || estado.ajustes.bloqueado) { el.hidden = true; return; }
-  el.textContent = 'Mantené apretado un mes y arrastralo para ordenarlo a tu manera';
+  el.textContent = matchMedia('(hover: hover) and (pointer: fine)').matches
+    ? 'Arrastrá un mes para ordenarlo a tu manera; tirá de su esquina para cambiarle el tamaño'
+    : 'Mantené apretado un mes y arrastralo para ordenarlo; pellizcalo con otro dedo para cambiarle el tamaño';
   el.hidden = false;
 }
 
@@ -425,16 +530,17 @@ function dibujarDia(lista) {
   const k = mesVista.dia;
   const hoyK = L.hoy();
   $('#dia-titulo').textContent = (k === hoyK ? 'Hoy, ' : k === L.sumarDias(hoyK, 1) ? 'Mañana, ' : '') + L.textoFechaLarga(k);
-  $('#dia-lista').innerHTML = lista.length ? lista.map(e => itemHtml(e, k)).join('') : '<li class="vacio">Nada programado. Tocá “+ Agregar”.</li>';
+  $('#dia-lista').innerHTML = lista.length ? lista.map(e => itemHtml(e, k)).join('') : '<li class="vacio">Nada programado.</li>';
 }
 
 $('#mes-grande').addEventListener('click', e => {
   const b = e.target.closest('[data-d]');
   if (!b) return;
-  if (b.dataset.d === mesVista.dia) { abrirEditor(null, b.dataset.d); return; }
   mesVista.dia = b.dataset.d;
   dibujarMesGrande();
+  abrirDia(b.dataset.d);
 });
+$('#dia-ver').addEventListener('click', () => abrirDia(mesVista.dia));
 
 // Deslizar el mes grande hacia los costados cambia de mes.
 {
@@ -449,7 +555,103 @@ $('#mes-grande').addEventListener('click', e => {
   });
 }
 
-$('#dia-nuevo').addEventListener('click', () => abrirEditor(null, mesVista.dia));
+// ---------------------------------------------------------------------------
+// Vista del día: la programación dividida por horas, haya o no algo.
+
+const ALTO_HORA = 56;
+let diaVista = L.hoy();
+const dosDig = n => String(n).padStart(2, '0');
+const textoMin = m => `${dosDig(Math.floor(m / 60))}:${dosDig(m % 60)}`;
+
+function abrirDia(k) {
+  diaVista = k;
+  dibujarDiaHoras(true);
+  abrirHoja('hoja-dia');
+}
+
+function moverDia(delta) {
+  diaVista = L.sumarDias(diaVista, delta);
+  dibujarDiaHoras(true);
+}
+$('#dia-menos').addEventListener('click', () => moverDia(-1));
+$('#dia-mas').addEventListener('click', () => moverDia(1));
+$('#dia-nuevo').addEventListener('click', () => abrirEditor(null, diaVista));
+
+function dibujarDiaHoras(desplazar = false) {
+  const k = diaVista, hoyK = L.hoy();
+  const d = L.leer(k);
+  const rel = k === hoyK ? 'Hoy · ' : k === L.sumarDias(hoyK, 1) ? 'Mañana · ' : k === L.sumarDias(hoyK, -1) ? 'Ayer · ' : '';
+  $('#dia-h-titulo').innerHTML = `<small>${rel}${L.DIAS[d.getDay()]}</small>${d.getDate()} de ${L.MESES[d.getMonth()].toLowerCase()}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}`;
+
+  const { todoElDia, conHora } = L.horarioDelDia(L.indice(estado.eventos, k, k).get(k) || []);
+  $('#dia-todo').innerHTML = todoElDia.map(({ ev, ocurrencia }) => {
+    const hecho = ev.tipo === 'tarea' && (ev.hechos || []).includes(ocurrencia);
+    return `<button class="chip-dia${hecho ? ' hecho' : ''}" data-id="${ev.id}" data-oc="${ocurrencia}" style="--c:${colorDe(ev)}">${ev.tipo === 'tarea' ? `<span class="tilde-mini">${hecho ? '✓' : ''}</span>` : ''}${ICONO_TIPO[ev.tipo] || ''}${esc(ev.titulo)}</button>`;
+  }).join('');
+  $('#dia-todo').hidden = !todoElDia.length;
+
+  const filas = Array.from({ length: 24 }, (_, h) => `<div class="hora-fila"><span>${dosDig(h)}:00</span></div>`).join('');
+  const bloques = conHora.map(({ ev, ocurrencia, ini, fin, col, cols }) => {
+    const hecho = ev.tipo === 'tarea' && (ev.hechos || []).includes(ocurrencia);
+    const alto = Math.max(fin - ini, 30) / 60 * ALTO_HORA;
+    const detalle = [ev.con ? `con ${ev.con}` : '', ev.lugar].filter(Boolean).join(' · ');
+    return `<div class="bloque-ev${hecho ? ' hecho' : ''}${alto < 50 ? ' corto' : ''}" data-id="${ev.id}" data-oc="${ocurrencia}"
+      style="--c:${colorDe(ev)};top:${ini / 60 * ALTO_HORA}px;height:${alto - 2}px;left:calc(${col} * 100% / ${cols});width:calc(100% / ${cols} - 3px)">
+      ${ev.tipo === 'tarea' ? `<button class="tilde-mini" aria-label="${hecho ? 'Marcar pendiente' : 'Marcar hecha'}">${hecho ? '✓' : ''}</button>` : ''}
+      <b>${ICONO_TIPO[ev.tipo] || ''}${esc(ev.titulo)}</b>
+      <small>${textoMin(ini)}–${fin >= L.DIA_MIN ? '24:00' : textoMin(fin)}${detalle ? ` · ${esc(detalle)}` : ''}</small>
+    </div>`;
+  }).join('');
+  const ahora = new Date();
+  const minAhora = ahora.getHours() * 60 + ahora.getMinutes();
+  const linea = k === hoyK ? `<div class="ahora" style="top:${minAhora / 60 * ALTO_HORA}px"></div>` : '';
+  const h = $('#horario');
+  h.innerHTML = `<div class="horas" style="--alto-hora:${ALTO_HORA}px">${filas}<div class="eventos">${bloques}</div>${linea}</div>`;
+  if (desplazar) {
+    const desde = k === hoyK ? minAhora - 90 : conHora.length ? conHora[0].ini - 30 : 8 * 60;
+    h.scrollTop = Math.max(0, desde / 60 * ALTO_HORA);
+  }
+}
+
+// La línea de "ahora" se mueve sola mientras la vista del día está abierta.
+setInterval(() => { if (abierta('hoja-dia') && diaVista === L.hoy()) dibujarDiaHoras(); }, 60e3);
+
+function tocarEventoDelDia(el, e) {
+  const ev = estado.eventos.find(x => x.id === el.dataset.id);
+  if (!ev) return;
+  if (ev.tipo === 'tarea' && e.target.closest('.tilde-mini')) {
+    ev.hechos = ev.hechos || [];
+    const i = ev.hechos.indexOf(el.dataset.oc);
+    i >= 0 ? ev.hechos.splice(i, 1) : ev.hechos.push(el.dataset.oc);
+    cambio();
+    return;
+  }
+  abrirEditor(ev, null, el.dataset.oc);
+}
+$('#dia-todo').addEventListener('click', e => { const el = e.target.closest('[data-id]'); if (el) tocarEventoDelDia(el, e); });
+
+// Tocar un evento lo abre; tocar una hora libre crea uno a esa hora (de a media hora).
+// Deslizar hacia los costados cambia de día.
+{
+  const h = $('#horario');
+  let inicio = null, deslizo = false;
+  h.addEventListener('pointerdown', e => { inicio = { x: e.clientX, y: e.clientY }; deslizo = false; });
+  h.addEventListener('pointerup', e => {
+    if (!inicio) return;
+    const dx = e.clientX - inicio.x, dy = e.clientY - inicio.y;
+    inicio = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) { deslizo = true; moverDia(dx < 0 ? 1 : -1); }
+  });
+  h.addEventListener('click', e => {
+    if (deslizo) { deslizo = false; return; }
+    const bloque = e.target.closest('.bloque-ev');
+    if (bloque) { tocarEventoDelDia(bloque, e); return; }
+    const horas = e.target.closest('.horas');
+    if (!horas) return;
+    const min = Math.floor((e.clientY - horas.getBoundingClientRect().top) / (ALTO_HORA / 2)) * 30;
+    if (min >= 0 && min < L.DIA_MIN) abrirEditor(null, diaVista, null, textoMin(min));
+  });
+}
 
 const ICONO_TIPO = { cita: '👤 ', tarea: '' };
 
@@ -510,10 +712,10 @@ const sumarHora = (h, min) => {
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 };
 
-function abrirEditor(ev, fecha, ocurrencia = null) {
+function abrirEditor(ev, fecha, ocurrencia = null, hora = null) {
   editando = { ev, ocurrencia };
   const ahora = new Date();
-  const horaSig = `${String(Math.min(23, ahora.getHours() + 1)).padStart(2, '0')}:00`;
+  const horaSig = hora || `${String(Math.min(23, ahora.getHours() + 1)).padStart(2, '0')}:00`;
   const d = ev || {
     titulo: '', tipo: 'evento', todoElDia: false, fecha: fecha || L.hoy(), hasta: null,
     horaInicio: horaSig, horaFin: sumarHora(horaSig, 60), repetir: { frec: 'no' },
@@ -672,12 +874,20 @@ $('#abrir-agenda').addEventListener('click', () => { dibujarAgenda(); abrirHoja(
 // ---------------------------------------------------------------------------
 // Ordenar los meses
 
-function miniatura(posiciones) {
-  const c = L.caja(posiciones);
+function miniatura(posiciones, escalas = unos()) {
+  const c = L.caja(posiciones, escalas);
   const pad = 20;
   return `<svg viewBox="${c.x - pad} ${c.y - pad} ${c.ancho + pad * 2} ${c.alto + pad * 2}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-    ${posiciones.map((p, m) => `<rect x="${p.x}" y="${p.y}" width="${L.ANCHO_MES}" height="${L.ALTO_MES}" rx="24" vector-effect="non-scaling-stroke"/>
-      <text x="${p.x + L.ANCHO_MES / 2}" y="${p.y + L.ALTO_MES / 2}" dy=".35em" text-anchor="middle">${m + 1}</text>`).join('')}</svg>`;
+    ${posiciones.map((p, m) => { const r = L.rectMes(p, escalas[m]); return `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="24" vector-effect="non-scaling-stroke"/>
+      <text x="${r.x + r.w / 2}" y="${r.y + r.h / 2}" dy=".35em" text-anchor="middle">${m + 1}</text>`; }).join('')}</svg>`;
+}
+
+const promedioEscala = () => Math.round(estado.escalas.reduce((a, b) => a + b, 0) / 12 * 20) * 5;
+function dibujarTamanoTodos() {
+  const v = promedioEscala();
+  $('#tamano-todos').value = v;
+  $('#tamano-todos').dataset.antes = v;
+  $('#tamano-valor').textContent = `${v} %`;
 }
 
 function dibujarOrdenar() {
@@ -686,14 +896,16 @@ function dibujarOrdenar() {
   $('#mis-ordenes').innerHTML = estado.ordenes.length
     ? estado.ordenes.map((o, i) => `<div class="orden-guardado"><span>${esc(o.nombre)}</span><button class="chip fuerte" data-usar="${i}">Usar</button><button class="chip" data-borrar="${i}" aria-label="Borrar">✕</button></div>`).join('')
     : '<p class="ayuda">Todavía no guardaste ninguno. Acomodá los meses y guardalo para volver a él cuando quieras.</p>';
-  $('#iman').checked = estado.ajustes.iman;
+  $('#guias-activas').checked = estado.ajustes.guias;
+  dibujarTamanoTodos();
 }
 
-function aplicarPosiciones(posiciones) {
+function aplicarPosiciones(posiciones, escalas = unos()) {
   animar(() => {
     estado.posiciones = posiciones.map(p => ({ ...p }));
+    estado.escalas = [...escalas];
     posicionarTodos();
-    vista = L.encuadrar(L.caja(estado.posiciones), innerWidth, innerHeight);
+    vista = L.encuadrar(L.caja(estado.posiciones, estado.escalas), innerWidth, innerHeight);
     aplicarVista();
   });
   guardarVista();
@@ -708,7 +920,10 @@ $('#modelos').addEventListener('click', e => {
 });
 $('#mis-ordenes').addEventListener('click', async e => {
   const usar = e.target.closest('[data-usar]'), borrar = e.target.closest('[data-borrar]');
-  if (usar) { cerrarHoja(); setTimeout(() => aplicarPosiciones(estado.ordenes[+usar.dataset.usar].posiciones), 200); }
+  if (usar) {
+    const o = estado.ordenes[+usar.dataset.usar];
+    cerrarHoja(); setTimeout(() => aplicarPosiciones(o.posiciones, o.escalas || unos()), 200);
+  }
   if (borrar) {
     const o = estado.ordenes[+borrar.dataset.borrar];
     if (await preguntar({ titulo: `¿Borrar “${o.nombre}”?`, opciones: [{ texto: 'Borrar', valor: true, clase: 'peligro' }, { texto: 'Cancelar' }] })) {
@@ -722,16 +937,54 @@ $('#guardar-orden').addEventListener('click', async () => {
     opciones: [{ texto: 'Guardar', valor: true, clase: 'fuerte' }, { texto: 'Cancelar' }],
   });
   if (!nombre || !nombre.trim()) return;
-  estado.ordenes.push({ nombre: nombre.trim(), posiciones: estado.posiciones.map(p => ({ ...p })) });
+  estado.ordenes.push({ nombre: nombre.trim(), posiciones: estado.posiciones.map(p => ({ ...p })), escalas: [...estado.escalas] });
   guardar(); dibujarOrdenar(); tostada('Orden guardado');
 });
-$('#iman').addEventListener('change', e => { estado.ajustes.iman = e.target.checked; guardar(); });
+$('#guias-activas').addEventListener('change', e => {
+  estado.ajustes.guias = e.target.checked; guardar();
+  tostada(e.target.checked ? 'Guías activadas' : 'Guías desactivadas: los meses quedan donde los soltás');
+});
+
+// Todos a la vez: agranda o achica cada mes y también las distancias entre
+// ellos, así el orden se mantiene igual.
+$('#tamano-todos').addEventListener('input', e => {
+  const v = +e.target.value, antes = +e.target.dataset.antes || 100;
+  e.target.dataset.antes = v;
+  $('#tamano-valor').textContent = `${v} %`;
+  const f = v / antes, c = L.caja(estado.posiciones, estado.escalas);
+  for (let m = 0; m < 12; m++) {
+    const p = estado.posiciones[m];
+    estado.escalas[m] = L.limitarEscalaMes(Math.round(estado.escalas[m] * f * 100) / 100);
+    estado.posiciones[m] = { x: Math.round(c.x + (p.x - c.x) * f), y: Math.round(c.y + (p.y - c.y) * f) };
+  }
+  posicionarTodos();
+  guardarLuego();
+});
+$('#tamano-original').addEventListener('click', () => {
+  const iguales = estado.escalas.every(e => e === estado.escalas[0]);
+  const f = 1 / estado.escalas[0], c = L.caja(estado.posiciones, estado.escalas);
+  animar(() => {
+    for (let m = 0; m < 12; m++) {
+      const r = rect(m), p = estado.posiciones[m];
+      // Si todos tenían el mismo tamaño se achica el orden entero; si no, cada mes desde su centro.
+      estado.posiciones[m] = iguales
+        ? { x: Math.round(c.x + (p.x - c.x) * f), y: Math.round(c.y + (p.y - c.y) * f) }
+        : { x: Math.round(r.x + r.w / 2 - W / 2), y: Math.round(r.y + r.h / 2 - H / 2) };
+      estado.escalas[m] = 1;
+    }
+    posicionarTodos();
+  });
+  dibujarTamanoTodos();
+  guardar();
+  tostada('Todos los meses al tamaño original');
+});
 $('#encuadrar').addEventListener('click', () => { cerrarHoja(); setTimeout(() => encuadrarTodo(), 200); });
 $('#abrir-ordenar').addEventListener('click', () => { dibujarOrdenar(); abrirHoja('hoja-ordenar'); });
 
 // Candado: con el candado puesto los meses no se pueden levantar.
 function dibujarCandado() {
   const b = $('#candado'), fijo = estado.ajustes.bloqueado;
+  lienzo.classList.toggle('fijo', fijo);
   b.setAttribute('aria-pressed', fijo);
   b.querySelector('.ic').textContent = fijo ? '🔒' : '🔓';
   b.querySelector('span:last-child').textContent = fijo ? 'Fijos' : 'Sueltos';
@@ -761,7 +1014,7 @@ $('#ir-hoy').addEventListener('click', () => {
   if (anio !== d.getFullYear()) cambiarAnio(d.getFullYear());
   centrarEnMes(d.getMonth());
 });
-$('#nuevo').addEventListener('click', () => abrirEditor(null, abierta('hoja-mes') ? mesVista.dia : L.hoy()));
+$('#nuevo').addEventListener('click', () => abrirEditor(null, abierta('hoja-dia') ? diaVista : abierta('hoja-mes') ? mesVista.dia : L.hoy()));
 
 // ---------------------------------------------------------------------------
 // Avisos (notificaciones)
@@ -974,6 +1227,19 @@ addEventListener('resize', () => aplicarVista());
 if (!N.nativo && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => { /* sin modo sin conexión */ });
 }
+
+// Teclado (compu): Escape cierra lo que esté abierto; las flechas cambian de día o de mes.
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (!$('#dialogo').hidden) cerrarDialogo(null); else cerrarHoja();
+    return;
+  }
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || !pila.length) return;
+  const arriba = pila.at(-1), delta = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!delta) return;
+  if (arriba === 'hoja-dia') moverDia(delta);
+  else if (arriba === 'hoja-mes') moverMes(delta);
+});
 
 // Para pruebas automáticas y depuración desde la consola.
 window.__calendario = { estado, L };

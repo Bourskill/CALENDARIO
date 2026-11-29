@@ -95,3 +95,65 @@ test('ics ida y vuelta', () => {
   assert.deepEqual(vuelta[2].excepciones, ['2026-12-03']);
   assert.equal(vuelta[3].repetir.frec, 'laborables');
 });
+
+test('guías: alinea con el borde y deja la separación de siempre', () => {
+  const W = L.ANCHO_MES, H = L.ALTO_MES;
+  const otro = { x: 0, y: 0, w: W, h: H };
+  // Casi a la derecha del otro, un poco más abajo: queda pegado con SEP y en la misma fila.
+  const r = L.ajustarConGuias({ x: W + L.SEP + 7, y: 9, w: W, h: H }, [otro], 12);
+  assert.equal(r.x, W + L.SEP);
+  assert.equal(r.y, 0);
+  assert.equal(r.ajustado, true);
+  assert.ok(r.guias.some(g => g.eje === 'x' && g.tipo === 'separacion' && g.desde === W && g.hasta === W + L.SEP));
+  assert.ok(r.guias.some(g => g.eje === 'y' && g.tipo === 'linea' && g.en === 0));
+  // Lejos de todo: queda donde se suelta.
+  const libre = L.ajustarConGuias({ x: 900, y: 900, w: W, h: H }, [otro], 12);
+  assert.deepEqual([libre.x, libre.y, libre.guias.length, libre.ajustado], [900, 900, 0, false]);
+});
+
+test('guías: centra un mes más chico debajo de otro', () => {
+  const W = L.ANCHO_MES, H = L.ALTO_MES;
+  const grande = { x: 0, y: 0, w: W * 2, h: H * 2 };
+  const chico = { x: W / 2 + 5, y: H * 2 + L.SEP + 4, w: W, h: H };
+  const r = L.ajustarConGuias(chico, [grande], 12);
+  assert.equal(r.x, W / 2);
+  assert.equal(r.y, H * 2 + L.SEP);
+});
+
+test('caja con meses de distinto tamaño', () => {
+  const pos = Array.from({ length: 12 }, () => ({ x: 0, y: 0 }));
+  pos[1] = { x: 500, y: 100 };
+  const escalas = Array(12).fill(1); escalas[1] = 2;
+  const c = L.caja(pos, escalas);
+  assert.deepEqual(c, { x: 0, y: 0, ancho: 500 + L.ANCHO_MES * 2, alto: 100 + L.ALTO_MES * 2 });
+});
+
+test('horario del día: todo el día, varios días y eventos que se pisan', () => {
+  const e = (o) => ({ ev: { id: o.id, titulo: o.id, ...o }, ocurrencia: '2026-03-10', primero: o.primero ?? true, ultimo: o.ultimo ?? true });
+  const { todoElDia, conHora } = L.horarioDelDia([
+    e({ id: 'feriado', todoElDia: true }),
+    e({ id: 'tarea', horaInicio: null }),
+    e({ id: 'a', horaInicio: '09:00', horaFin: '10:30' }),
+    e({ id: 'b', horaInicio: '10:00', horaFin: '11:00' }),
+    e({ id: 'c', horaInicio: '12:00' }),
+    e({ id: 'viaje', horaInicio: '22:00', horaFin: '08:00', ultimo: false }),
+    e({ id: 'vuelta', horaInicio: '20:00', horaFin: '07:00', primero: false }),
+  ]);
+  assert.deepEqual(todoElDia.map(x => x.ev.id), ['feriado', 'tarea']);
+  const por = Object.fromEntries(conHora.map(x => [x.ev.id, x]));
+  assert.deepEqual([por.a.ini, por.a.fin, por.a.col, por.a.cols], [540, 630, 0, 2]);
+  assert.deepEqual([por.b.col, por.b.cols], [1, 2]);
+  assert.deepEqual([por.c.ini, por.c.fin, por.c.cols], [720, 780, 1]);
+  assert.deepEqual([por.viaje.ini, por.viaje.fin], [1320, 1440]);
+  assert.deepEqual([por.vuelta.ini, por.vuelta.fin], [0, 420]);
+});
+
+test('guías: la separación sólo cuenta entre meses enfrentados', () => {
+  const W = L.ANCHO_MES, H = L.ALTO_MES;
+  const arriba = { x: 0, y: 0, w: W, h: H };
+  const abajo = { x: 0, y: H + L.SEP, w: W, h: H };
+  // A la derecha del de arriba: se alinea con su borde superior; el de abajo no marca hueco.
+  const r = L.ajustarConGuias({ x: W + L.SEP + 5, y: 6, w: W, h: H }, [arriba, abajo], 12);
+  assert.deepEqual([r.x, r.y], [W + L.SEP, 0]);
+  assert.ok(!r.guias.some(g => g.eje === 'y' && g.tipo === 'separacion'));
+});

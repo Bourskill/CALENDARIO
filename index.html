@@ -20,6 +20,7 @@
   <!-- Lienzo: los meses se mueven libremente -->
   <main id="lienzo" aria-label="Lienzo de meses">
     <div id="mundo"></div>
+    <div id="guias" aria-hidden="true"></div>
   </main>
 
   <header class="barra-arriba">
@@ -52,10 +53,22 @@
       <div class="mes-grande" id="mes-grande"></div>
       <div class="dia-cab">
         <h3 id="dia-titulo"></h3>
-        <button class="chip fuerte" id="dia-nuevo">+ Agregar</button>
+        <button class="chip" id="dia-ver">Ver por horas</button>
       </div>
       <ul class="lista" id="dia-lista"></ul>
     </div>
+  </section>
+
+  <section class="hoja" id="hoja-dia" aria-label="Día">
+    <header class="hoja-cab">
+      <button class="boton-icono volver" aria-label="Volver">←</button>
+      <button class="boton-icono" id="dia-menos" aria-label="Día anterior">‹</button>
+      <h2 id="dia-h-titulo" class="dos-lineas"></h2>
+      <button class="boton-icono" id="dia-mas" aria-label="Día siguiente">›</button>
+      <button class="chip fuerte" id="dia-nuevo" aria-label="Agregar en este día">+</button>
+    </header>
+    <div class="todo-el-dia" id="dia-todo"></div>
+    <div class="hoja-cuerpo horario" id="horario"></div>
   </section>
 
   <section class="hoja" id="hoja-agenda" aria-label="Agenda">
@@ -78,13 +91,18 @@
     </header>
     <div class="hoja-cuerpo">
       <p class="ayuda">En el lienzo, <b>mantené apretado un mes</b> y arrastralo a donde lo imagines. Arrastrá el fondo para moverte y pellizcá para acercar o alejar.</p>
+      <h3 class="seccion">Al acomodar</h3>
+      <label class="fila-ajuste"><span>Guías automáticas<small>Mientras arrastrás un mes, muestran dónde va a quedar y lo alinean con los demás.</small></span><input type="checkbox" id="guias-activas"></label>
+      <h3 class="seccion">Tamaño de los meses</h3>
+      <p class="ayuda">Para cambiar uno solo: <b>mantenelo apretado y pellizcalo</b> con otro dedo. Con mouse, tirá de su esquina de abajo a la derecha.</p>
+      <label class="fila-ajuste"><span>Todos a la vez</span><input type="range" id="tamano-todos" min="50" max="200" step="5"><output id="tamano-valor"></output></label>
+      <button class="boton" id="tamano-original">Todos al tamaño original</button>
       <h3 class="seccion">Mis órdenes</h3>
       <div id="mis-ordenes" class="lista-ordenes"></div>
       <button class="boton" id="guardar-orden">Guardar el orden actual…</button>
       <h3 class="seccion">Empezar de un modelo</h3>
       <div id="modelos" class="modelos"></div>
       <h3 class="seccion">Lienzo</h3>
-      <label class="fila-ajuste"><span>Imantar a la grilla</span><input type="checkbox" id="iman"></label>
       <button class="boton" id="encuadrar">Encuadrar todos los meses</button>
     </div>
   </section>

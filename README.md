@@ -12,8 +12,13 @@ teléfono.
 
 - **Lienzo**: mantener apretado un mes lo levanta para arrastrarlo; arrastrar el fondo mueve el
   lienzo; pellizcar acerca o aleja. El candado fija los meses para que no se muevan sin querer.
-  "Ordenar" trae modelos (almanaque, fila, columna, reloj, serpentina…), imán a la grilla y
-  órdenes propios guardados con nombre.
+  Mientras se arrastra, unas **guías automáticas** muestran dónde va a quedar el mes y lo alinean
+  con los demás (se pueden apagar en "Ordenar"). Cada mes se puede **agrandar o achicar**:
+  levantado, pellizcándolo con otro dedo; con mouse, tirando de su esquina. "Ordenar" trae
+  modelos (almanaque, fila, columna, reloj, serpentina…), el tamaño de todos a la vez y órdenes
+  propios guardados con nombre.
+- **Vista del día**: al tocar un día se abre su programación dividida por horas, haya o no algo.
+  Tocar una hora libre crea un evento a esa hora; deslizar cambia de día.
 - **Eventos, citas y tareas**: todo el día o con horario, de varios días, con color, lugar,
   notas y "con quién" (citas). Las tareas se tildan como hechas.
 - **Repeticiones**: diaria, de lunes a viernes, semanal (eligiendo días), mensual y anual, cada
@@ -21,7 +26,8 @@ teléfono.
 - **Avisos**: notificaciones desde "a la hora" hasta "1 semana antes".
 - **Agenda** de los próximos meses con buscador.
 - **Importar y exportar .ics** (Google Calendar, iPhone, Outlook) y copia de seguridad en JSON.
-- Funciona sin conexión y respeta el modo oscuro del teléfono.
+- Funciona sin conexión y respeta el modo oscuro del teléfono. En la compu los menús se abren
+  como un panel a la derecha (Escape los cierra; las flechas cambian de día o de mes).
 
 ### Sobre los avisos
 
@@ -55,7 +61,7 @@ tienen instalada tomen la versión nueva.
 
 ## APK para Android
 
-**Descargar:** [apk/Lienzo-1.0.apk](https://github.com/Bourskill/CALENDARIO/raw/main/apk/Lienzo-1.0.apk)
+**Descargar:** [apk/Lienzo.apk](https://github.com/Bourskill/CALENDARIO/raw/main/apk/Lienzo.apk)
 (abrir el link desde el celular e instalar; Android pide permiso para apps de fuera de Play Store).
 
 La carpeta `android/` es la misma app web metida en una app Android con
