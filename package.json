@@ -1,1 +1,22 @@
-{ "type": "module", "private": true, "scripts": { "prueba": "node --test pruebas/*.test.mjs" } }
+{
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "prueba": "node --test pruebas/*.test.mjs",
+    "web": "node scripts/copiar-web.mjs",
+    "android": "node scripts/copiar-web.mjs && cap sync android",
+    "apk": "npm run android && cd android && ./gradlew assembleRelease"
+  },
+  "name": "lienzo-calendario",
+  "version": "1.0.0",
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}

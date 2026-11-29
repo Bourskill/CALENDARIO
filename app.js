@@ -3,6 +3,7 @@
 
 import * as L from './logica.js';
 import { exportarIcs, importarIcs } from './ics.js';
+import * as N from './nativo.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -615,8 +616,9 @@ function guardarEditor() {
   cambio();
   cerrarHoja();
   tostada(editando.ev ? 'Cambios guardados' : 'Agregado');
-  if (datos.aviso != null && 'Notification' in window && Notification.permission === 'default') {
-    setTimeout(pedirPermisoAvisos, 500);
+  if (datos.aviso != null) {
+    if (N.nativo) N.permisoAvisos().then(p => { if (p === 'prompt') setTimeout(pedirPermisoAvisos, 500); });
+    else if ('Notification' in window && Notification.permission === 'default') setTimeout(pedirPermisoAvisos, 500);
   }
 }
 
@@ -767,6 +769,7 @@ $('#nuevo').addEventListener('click', () => abrirEditor(null, abierta('hoja-mes'
 let temporizadores = [];
 
 function programarAvisos() {
+  if (N.nativo) { programarAvisosNativos(); return; }
   temporizadores.forEach(clearTimeout);
   temporizadores = [];
   const ahora = Date.now();
@@ -786,10 +789,25 @@ function cuandoTexto(ev, oc) {
   return `${dia}${ev.todoElDia || !ev.horaInicio ? '' : ' a las ' + ev.horaInicio}`;
 }
 
+const cuerpoAviso = (ev, ocurrencia) =>
+  [cuandoTexto(ev, ocurrencia), ev.con ? `con ${ev.con}` : '', ev.lugar].filter(Boolean).join(' · ');
+
+// En el APK los avisos los programa Android: suenan aunque la app esté cerrada.
+let esperaAvisosNativos;
+function programarAvisosNativos() {
+  clearTimeout(esperaAvisosNativos);
+  esperaAvisosNativos = setTimeout(() => {
+    const ahora = Date.now();
+    const lista = L.avisosEntre(estado.eventos, ahora, ahora + 90 * 864e5)
+      .map(a => ({ id: a.id, titulo: a.ev.titulo, cuerpo: cuerpoAviso(a.ev, a.ocurrencia), en: a.en }));
+    N.sincronizarAvisos(lista);
+  }, 300);
+}
+
 function dispararAviso({ ev, ocurrencia, id }) {
   estado.avisados[id] = Date.now();
   guardar();
-  const cuerpo = [cuandoTexto(ev, ocurrencia), ev.con ? `con ${ev.con}` : '', ev.lugar].filter(Boolean).join(' · ');
+  const cuerpo = cuerpoAviso(ev, ocurrencia);
   if (document.visibilityState === 'visible') { tostada(`🔔 ${ev.titulo} — ${cuerpo}`); navigator.vibrate?.([80, 60, 80]); }
   mostrarNotificacion(ev.titulo, cuerpo, id);
 }
@@ -805,19 +823,34 @@ async function mostrarNotificacion(titulo, cuerpo, tag) {
 }
 
 async function pedirPermisoAvisos() {
+  if (N.nativo) {
+    const ok = await N.pedirPermiso();
+    dibujarEstadoAvisos();
+    if (ok) programarAvisos();
+    tostada(ok ? 'Avisos activados' : 'Avisos desactivados: se activan en Ajustes de Android');
+    return;
+  }
   if (!('Notification' in window)) { tostada('Este navegador no permite avisos'); return; }
   const r = await Notification.requestPermission();
   dibujarEstadoAvisos();
   tostada(r === 'granted' ? 'Avisos activados' : 'Avisos desactivados en el navegador');
 }
 
-function dibujarEstadoAvisos() {
-  const p = 'Notification' in window ? Notification.permission : 'no';
+async function dibujarEstadoAvisos() {
+  const p = N.nativo ? { granted: 'granted', denied: 'denied', prompt: 'default' }[await N.permisoAvisos()]
+    : 'Notification' in window ? Notification.permission : 'no';
   $('#estado-avisos').textContent = { granted: 'Avisos activados ✓', denied: 'Bloqueados en el navegador', default: 'Avisos sin activar', no: 'Este navegador no permite avisos' }[p];
   $('#activar-avisos').hidden = p !== 'default';
 }
 $('#activar-avisos').addEventListener('click', pedirPermisoAvisos);
 $('#probar-aviso').addEventListener('click', async () => {
+  if (N.nativo) {
+    if (await N.permisoAvisos() !== 'granted') await pedirPermisoAvisos();
+    if (await N.permisoAvisos() !== 'granted') return;
+    await N.avisoDePrueba('Aviso de prueba', 'Así te van a llegar los recordatorios', 5000);
+    tostada('En 5 segundos llega un aviso de prueba (podés cerrar la app)');
+    return;
+  }
   if ('Notification' in window && Notification.permission === 'default') await pedirPermisoAvisos();
   tostada('En 5 segundos llega un aviso de prueba');
   setTimeout(() => mostrarNotificacion('Aviso de prueba', 'Así te van a llegar los recordatorios', 'prueba'), 5000);
@@ -837,7 +870,8 @@ function dibujarAjustes() {
   $('#inicio-semana').value = estado.ajustes.inicioSemana;
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  $('#ayuda-instalar').textContent = standalone ? 'La app está instalada en este teléfono.'
+  if (N.nativo) $('#ayuda-avisos').textContent = 'Los avisos los programa Android: suenan aunque la app esté cerrada o el teléfono se haya reiniciado.';
+  $('#ayuda-instalar').textContent = N.nativo ? '' : standalone ? 'La app está instalada en este teléfono.'
     : ios ? 'Para instalarla en el iPhone: tocá Compartir y después “Agregar a inicio”. Los avisos en iPhone sólo funcionan con la app instalada.'
       : instalador ? '' : 'Para instalarla: en el menú del navegador, “Instalar app” o “Agregar a la pantalla principal”.';
 }
@@ -855,6 +889,10 @@ $('#instalar').addEventListener('click', async () => {
 });
 
 async function entregarArchivo(nombre, contenido, tipo) {
+  if (N.nativo) {
+    try { await N.compartirArchivo(nombre, contenido); } catch { tostada('No se pudo guardar el archivo'); }
+    return;
+  }
   const archivo = new File([contenido], nombre, { type: tipo });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [archivo] })) {
     try { await navigator.share({ files: [archivo], title: nombre }); return; } catch (e) { if (e.name === 'AbortError') return; }
@@ -933,7 +971,7 @@ mostrarPista();
 programarAvisos();
 addEventListener('resize', () => aplicarVista());
 
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+if (!N.nativo && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => { /* sin modo sin conexión */ });
 }
 

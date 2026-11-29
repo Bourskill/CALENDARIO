@@ -53,6 +53,24 @@ carpeta a app.netlify.com/drop.
 Al cambiar archivos de la app, subir `VERSION` en `sw.js` para que los teléfonos que ya la
 tienen instalada tomen la versión nueva.
 
+## APK para Android
+
+La carpeta `android/` es la misma app web metida en una app Android con
+[Capacitor](https://capacitorjs.com). En el APK los avisos los programa Android, así que suenan
+aunque la app esté cerrada; exportar abre "Compartir". El puente con Android está en `nativo.js`.
+
+Para compilar hace falta Node, Java 21 y el SDK de Android (`ANDROID_HOME`). Copiar
+`firma.properties` y `firma/lienzo.keystore` (que no se suben al repositorio) dentro de `android/`,
+y después:
+
+```bash
+npm install
+npm run apk
+```
+
+El APK queda en `android/app/build/outputs/apk/release/app-release.apk`. Para cada versión nueva,
+subir `versionCode` y `versionName` en `android/app/build.gradle`.
+
 ## Pruebas
 
 ```bash

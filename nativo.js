@@ -1,0 +1,79 @@
+// Puente con Android cuando la app corre como APK (Capacitor).
+// En el navegador `nativo` es false y nada de esto se usa.
+
+export const nativo = window.Capacitor?.isNativePlatform?.() === true;
+
+const llamar = (plugin, metodo, opciones = {}) => window.Capacitor.nativePromise(plugin, metodo, opciones);
+const AVISOS = 'LocalNotifications';
+const CANAL = 'avisos';
+// Android guarda una alarma por aviso; con unos cientos alcanza para meses.
+const MAXIMO = 300;
+
+// Los avisos nativos necesitan un id numérico; se deriva del id de texto.
+function idNumerico(texto) {
+  let h = 0;
+  for (let i = 0; i < texto.length; i++) h = (Math.imul(h, 31) + texto.charCodeAt(i)) | 0;
+  return (h & 0x7fffffff) || 1;
+}
+
+let canalListo = null;
+function prepararCanal() {
+  canalListo ??= llamar(AVISOS, 'createChannel', {
+    id: CANAL, name: 'Avisos', description: 'Recordatorios de eventos, citas y tareas',
+    importance: 4, visibility: 1, vibration: true,
+  }).catch(() => {});
+  return canalListo;
+}
+
+// 'granted' | 'denied' | 'prompt'
+export async function permisoAvisos() {
+  try {
+    const { display } = await llamar(AVISOS, 'checkPermissions');
+    return display === 'granted' ? 'granted' : display === 'denied' ? 'denied' : 'prompt';
+  } catch { return 'denied'; }
+}
+
+export async function pedirPermiso() {
+  try {
+    const { display } = await llamar(AVISOS, 'requestPermissions');
+    return display === 'granted';
+  } catch { return false; }
+}
+
+const aviso = (id, titulo, cuerpo, en) => ({
+  id, title: titulo, body: cuerpo, channelId: CANAL, autoCancel: true,
+  schedule: { at: new Date(en).toISOString(), allowWhileIdle: true },
+});
+
+// Reemplaza los avisos programados en el teléfono por los de `lista`
+// ({ id, titulo, cuerpo, en }). Las llamadas se encadenan para no pisarse.
+let cola = Promise.resolve();
+export function sincronizarAvisos(lista) {
+  cola = cola.then(async () => {
+    if (await permisoAvisos() !== 'granted') return;
+    await prepararCanal();
+    const { notifications: pendientes = [] } = await llamar(AVISOS, 'getPending');
+    if (pendientes.length) await llamar(AVISOS, 'cancel', { notifications: pendientes.map(n => ({ id: n.id })) });
+    const ahora = Date.now();
+    const futuros = lista.filter(a => a.en > ahora + 1000).slice(0, MAXIMO);
+    if (futuros.length) {
+      await llamar(AVISOS, 'schedule', { notifications: futuros.map(a => aviso(idNumerico(a.id), a.titulo, a.cuerpo, a.en)) });
+    }
+  }).catch(e => console.warn('No se pudieron programar los avisos', e));
+  return cola;
+}
+
+export async function avisoDePrueba(titulo, cuerpo, enMs) {
+  await prepararCanal();
+  await llamar(AVISOS, 'schedule', { notifications: [aviso(idNumerico('prueba'), titulo, cuerpo, Date.now() + enMs)] });
+}
+
+// Guarda el archivo en el teléfono y abre "Compartir" (Drive, WhatsApp, Gmail, Archivos…).
+export async function compartirArchivo(nombre, contenido) {
+  const { uri } = await llamar('Filesystem', 'writeFile', { path: nombre, data: contenido, directory: 'CACHE', encoding: 'utf8' });
+  try {
+    await llamar('Share', 'share', { title: nombre, dialogTitle: `Guardar ${nombre}`, files: [uri] });
+  } catch (e) {
+    if (!/cancel/i.test(String(e?.message ?? e))) throw e;
+  }
+}

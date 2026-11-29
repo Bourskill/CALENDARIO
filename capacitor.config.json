@@ -1,0 +1,11 @@
+{
+  "appId": "com.bourskill.lienzocalendario",
+  "appName": "Lienzo",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_aviso",
+      "iconColor": "#2f6fde"
+    }
+  }
+}
