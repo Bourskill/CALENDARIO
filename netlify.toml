@@ -1,0 +1,17 @@
+# Sitio estático: sin comando de build, se publica la raíz del repositorio.
+[build]
+  publish = "."
+  command = ""
+
+# El service worker y el manifest no se cachean, así los teléfonos
+# toman enseguida la versión nueva cuando se sube VERSION en sw.js.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+    Cache-Control = "no-cache"

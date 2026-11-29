@@ -45,9 +45,10 @@ service worker y las notificaciones), así que conviene publicarla.
 
 ## Publicarla
 
-En Netlify: un sitio nuevo apuntando a este repositorio sin **Base directory**,
-sin comando de build y **Publish directory** la raíz del repositorio (o arrastrar la carpeta a
-app.netlify.com/drop). También sirve GitHub Pages o cualquier hosting estático.
+En Netlify: **Add new site → Import an existing project → GitHub** y elegir este repositorio.
+La configuración ya está en `netlify.toml` (sin build, se publica la raíz), así que no hay que
+tocar nada más: cada `push` a `main` vuelve a publicar la app. También se puede arrastrar la
+carpeta a app.netlify.com/drop.
 
 Al cambiar archivos de la app, subir `VERSION` en `sw.js` para que los teléfonos que ya la
 tienen instalada tomen la versión nueva.
