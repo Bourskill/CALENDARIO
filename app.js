@@ -1,0 +1,941 @@
+// Lienzo · Calendario. Interfaz: el lienzo con los meses sueltos, la vista de
+// mes, el editor de eventos, la agenda, los avisos y los ajustes.
+
+import * as L from './logica.js';
+import { exportarIcs, importarIcs } from './ics.js';
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const COLORES = ['#2f6fde', '#e5484d', '#f76b15', '#d99a1e', '#30a46c', '#12a594', '#8e4ec6', '#d6409f', '#7c7a75'];
+const COLOR_TIPO = { evento: COLORES[0], cita: COLORES[6], tarea: COLORES[4] };
+const colorDe = ev => ev.color || COLOR_TIPO[ev.tipo] || COLORES[0];
+const PASO_IMAN = 24;
+
+// ---------------------------------------------------------------------------
+// Estado y guardado (todo en el teléfono, localStorage)
+
+const ALMACEN = 'lienzo-calendario-v1';
+const estado = cargar();
+
+function cargar() {
+  const base = {
+    eventos: [],
+    posiciones: L.DISPOSICIONES.almanaque.posiciones(),
+    capas: [...Array(12).keys()],
+    vista: null,
+    ajustes: { inicioSemana: 1, bloqueado: false, iman: false, avisoDefecto: 15, pistaVista: false },
+    ordenes: [],
+    avisados: {},
+  };
+  try {
+    const d = JSON.parse(localStorage.getItem(ALMACEN) || 'null');
+    if (d && typeof d === 'object') {
+      Object.assign(base, d, { ajustes: { ...base.ajustes, ...(d.ajustes || {}) } });
+      if (!Array.isArray(base.posiciones) || base.posiciones.length !== 12) base.posiciones = L.DISPOSICIONES.almanaque.posiciones();
+      if (!Array.isArray(base.capas) || base.capas.length !== 12) base.capas = [...Array(12).keys()];
+    }
+  } catch { /* datos dañados: se empieza de cero */ }
+  return base;
+}
+
+let guardadoFallo = false;
+function guardar() {
+  try { localStorage.setItem(ALMACEN, JSON.stringify(estado)); guardadoFallo = false; }
+  catch { if (!guardadoFallo) tostada('No se pudo guardar en este teléfono'); guardadoFallo = true; }
+}
+let esperaGuardar = 0;
+const guardarLuego = () => { clearTimeout(esperaGuardar); esperaGuardar = setTimeout(guardar, 400); };
+
+const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+// Cada cambio en los eventos pasa por acá.
+function cambio() {
+  indiceAnio = null;
+  guardar();
+  dibujarMeses();
+  if (abierta('hoja-mes')) dibujarMesGrande();
+  if (abierta('hoja-agenda')) dibujarAgenda();
+  programarAvisos();
+}
+
+// ---------------------------------------------------------------------------
+// Lienzo
+
+const lienzo = $('#lienzo');
+const mundo = $('#mundo');
+let anio = new Date().getFullYear();
+let indiceAnio = null;
+let vista = estado.vista || { x: 0, y: 0, escala: 1 };
+
+function indiceDelAnio() {
+  if (!indiceAnio) indiceAnio = L.indice(estado.eventos, `${anio}-01-01`, `${anio}-12-31`);
+  return indiceAnio;
+}
+
+const tono = m => (205 + m * 30) % 360;
+
+function iniciales() {
+  const ini = estado.ajustes.inicioSemana;
+  return Array.from({ length: 7 }, (_, i) => L.DIAS_INICIAL[(i + ini) % 7]);
+}
+
+function dibujarMeses() {
+  const idx = indiceDelAnio();
+  const hoyK = L.hoy();
+  const cab = iniciales().map(d => `<span>${d}</span>`).join('');
+  let html = '';
+  for (let m = 0; m < 12; m++) {
+    let cuenta = 0;
+    const dias = L.celdasMes(anio, m, estado.ajustes.inicioSemana).map(k => {
+      if (!k) return '<span></span>';
+      const lista = idx.get(k) || [];
+      cuenta += lista.filter(e => e.primero).length;
+      const colores = [...new Set(lista.map(e => colorDe(e.ev)))].slice(0, 3);
+      const ds = L.diaSemana(k);
+      const clases = [k === hoyK ? 'hoy' : '', ds === 0 || ds === 6 ? 'finde' : ''].join(' ').trim();
+      const puntos = colores.length ? `<span class="puntos">${colores.map(c => `<i style="--c:${c}"></i>`).join('')}</span>` : '';
+      return `<span data-d="${k}"${clases ? ` class="${clases}"` : ''}><b>${+k.slice(8)}</b>${puntos}</span>`;
+    }).join('');
+    const actual = hoyK.startsWith(`${anio}-${String(m + 1).padStart(2, '0')}`) ? ' actual' : '';
+    html += `<div class="mes${actual}" data-m="${m}" style="--tono:${tono(m)}">
+      <div class="mes-cab"><span class="mes-nombre">${L.MESES[m]}</span><span class="mes-cuenta">${cuenta ? cuenta : ''}</span></div>
+      <div class="mes-sem">${cab}</div><div class="mes-dias">${dias}</div></div>`;
+  }
+  mundo.innerHTML = html;
+  posicionarTodos();
+  $('#anio').textContent = anio;
+}
+
+const tarjeta = m => mundo.children[m];
+
+function posicionar(m) {
+  const el = tarjeta(m), p = estado.posiciones[m];
+  if (!el) return;
+  el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  el.style.zIndex = estado.capas.indexOf(m) + 1;
+}
+function posicionarTodos() { for (let m = 0; m < 12; m++) posicionar(m); }
+
+function aplicarVista() {
+  mundo.style.transform = `translate(${vista.x}px, ${vista.y}px) scale(${vista.escala})`;
+  const paso = PASO_IMAN * vista.escala;
+  lienzo.style.setProperty('--paso', `${paso}px`);
+  lienzo.style.setProperty('--px', `${vista.x % paso}px`);
+  lienzo.style.setProperty('--py', `${vista.y % paso}px`);
+}
+const guardarVista = () => { estado.vista = { ...vista }; guardarLuego(); };
+
+const aMundo = (x, y) => ({ x: (x - vista.x) / vista.escala, y: (y - vista.y) / vista.escala });
+const limitarEscala = s => Math.min(3, Math.max(0.15, s));
+
+function zoomEn(x, y, escala) {
+  const w = aMundo(x, y);
+  vista.escala = limitarEscala(escala);
+  vista.x = x - w.x * vista.escala;
+  vista.y = y - w.y * vista.escala;
+  aplicarVista();
+}
+
+function animar(fn) {
+  mundo.classList.add('animando');
+  fn();
+  clearTimeout(animar.t);
+  animar.t = setTimeout(() => mundo.classList.remove('animando'), 480);
+}
+
+function encuadrarTodo(conAnimacion = true) {
+  const hacer = () => { vista = L.encuadrar(L.caja(estado.posiciones), innerWidth, innerHeight); aplicarVista(); guardarVista(); };
+  conAnimacion ? animar(hacer) : hacer();
+}
+
+function centrarEnMes(m) {
+  const p = estado.posiciones[m];
+  const escala = limitarEscala(Math.min((innerWidth - 40) / L.ANCHO_MES, (innerHeight - 220) / L.ALTO_MES, 1.6));
+  animar(() => {
+    vista = {
+      escala,
+      x: innerWidth / 2 - (p.x + L.ANCHO_MES / 2) * escala,
+      y: (innerHeight - 30) / 2 - (p.y + L.ALTO_MES / 2) * escala,
+    };
+    aplicarVista();
+  });
+  guardarVista();
+}
+
+function traerAlFrente(m) {
+  estado.capas = estado.capas.filter(x => x !== m).concat(m);
+  for (let i = 0; i < 12; i++) tarjeta(i).style.zIndex = estado.capas.indexOf(i) + 1;
+}
+
+// --- Gestos: un dedo mueve el lienzo, mantener apretado un mes lo levanta,
+// dos dedos acercan/alejan. Con mouse, arrastrar un mes lo mueve directo.
+
+const punteros = new Map();
+let gesto = null;
+let esperaLevantar = 0;
+
+lienzo.addEventListener('contextmenu', e => e.preventDefault());
+
+lienzo.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  lienzo.setPointerCapture(e.pointerId);
+  punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (punteros.size === 1) {
+    const el = e.target.closest('.mes');
+    gesto = {
+      tipo: 'pendiente', id: e.pointerId, x0: e.clientX, y0: e.clientY, vista0: { ...vista },
+      m: el ? +el.dataset.m : null, dia: e.target.closest('[data-d]')?.dataset.d || null,
+      directo: e.pointerType === 'mouse',
+    };
+    if (el && !estado.ajustes.bloqueado && !gesto.directo) {
+      esperaLevantar = setTimeout(() => { if (gesto && gesto.tipo === 'pendiente') levantar(); }, 300);
+    }
+  } else if (punteros.size === 2) {
+    clearTimeout(esperaLevantar);
+    if (gesto && gesto.tipo === 'tarjeta') soltar();
+    const [a, b] = [...punteros.values()];
+    gesto = { tipo: 'pellizco', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, c0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, vista0: { ...vista } };
+  }
+});
+
+lienzo.addEventListener('pointermove', e => {
+  const p = punteros.get(e.pointerId);
+  if (!p || !gesto) return;
+  p.x = e.clientX; p.y = e.clientY;
+  if (gesto.tipo === 'pendiente') {
+    if (Math.hypot(p.x - gesto.x0, p.y - gesto.y0) < 8) return;
+    clearTimeout(esperaLevantar);
+    if (gesto.directo && gesto.m != null && !estado.ajustes.bloqueado) levantar(gesto.x0, gesto.y0);
+    else { gesto.tipo = 'pan'; lienzo.classList.add('arrastrando'); }
+  }
+  if (gesto.tipo === 'pan' && e.pointerId === gesto.id) {
+    vista.x = gesto.vista0.x + p.x - gesto.x0;
+    vista.y = gesto.vista0.y + p.y - gesto.y0;
+    aplicarVista();
+  } else if (gesto.tipo === 'tarjeta' && e.pointerId === gesto.id) {
+    moverTarjeta(p.x, p.y);
+  } else if (gesto.tipo === 'pellizco' && punteros.size >= 2) {
+    const [a, b] = [...punteros.values()];
+    const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const v0 = gesto.vista0;
+    const escala = limitarEscala(v0.escala * Math.hypot(a.x - b.x, a.y - b.y) / gesto.d0);
+    const w = { x: (gesto.c0.x - v0.x) / v0.escala, y: (gesto.c0.y - v0.y) / v0.escala };
+    vista = { escala, x: c.x - w.x * escala, y: c.y - w.y * escala };
+    aplicarVista();
+  }
+});
+
+function finPuntero(e) {
+  if (!punteros.has(e.pointerId)) return;
+  punteros.delete(e.pointerId);
+  clearTimeout(esperaLevantar);
+  if (!gesto) return;
+  if (gesto.tipo === 'pendiente' && e.type === 'pointerup' && gesto.m != null) {
+    abrirMes(anio, gesto.m, gesto.dia);
+  } else if (gesto.tipo === 'tarjeta' && e.pointerId === gesto.id) {
+    soltar();
+  } else if (gesto.tipo === 'pellizco' && punteros.size === 1) {
+    // Queda un dedo: sigue moviendo el lienzo con ese.
+    const [[id, p]] = [...punteros];
+    gesto = { tipo: 'pan', id, x0: p.x, y0: p.y, vista0: { ...vista } };
+    return;
+  }
+  if (punteros.size === 0) {
+    gesto = null;
+    lienzo.classList.remove('arrastrando');
+    guardarVista();
+  }
+}
+lienzo.addEventListener('pointerup', finPuntero);
+lienzo.addEventListener('pointercancel', finPuntero);
+
+lienzo.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoomEn(e.clientX, e.clientY, vista.escala * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+  guardarVista();
+}, { passive: false });
+
+function levantar(x, y) {
+  const p = punteros.get(gesto.id) || { x: gesto.x0, y: gesto.y0 };
+  const desde = x != null ? { x, y } : p;
+  const w = aMundo(desde.x, desde.y);
+  const pos = estado.posiciones[gesto.m];
+  gesto.tipo = 'tarjeta';
+  gesto.agarre = { x: w.x - pos.x, y: w.y - pos.y };
+  traerAlFrente(gesto.m);
+  tarjeta(gesto.m).classList.add('levantado');
+  lienzo.classList.add('arrastrando');
+  navigator.vibrate?.(12);
+  moverTarjeta(p.x, p.y);
+  requestAnimationFrame(bordes);
+}
+
+function moverTarjeta(x, y) {
+  const w = aMundo(x, y);
+  estado.posiciones[gesto.m] = { x: Math.round(w.x - gesto.agarre.x), y: Math.round(w.y - gesto.agarre.y) };
+  posicionar(gesto.m);
+}
+
+// Al llevar un mes contra el borde de la pantalla, el lienzo se corre solo.
+function bordes() {
+  if (!gesto || gesto.tipo !== 'tarjeta') return;
+  const p = punteros.get(gesto.id);
+  if (p) {
+    const fuerza = (d, zona) => (d < zona ? 14 * (1 - d / zona) : 0);
+    const dx = fuerza(p.x, 48) - fuerza(innerWidth - p.x, 48);
+    const dy = fuerza(p.y, 96) - fuerza(innerHeight - p.y, 120);
+    if (dx || dy) { vista.x += dx; vista.y += dy; aplicarVista(); moverTarjeta(p.x, p.y); }
+  }
+  requestAnimationFrame(bordes);
+}
+
+function soltar() {
+  const m = gesto.m;
+  if (estado.ajustes.iman) {
+    const p = estado.posiciones[m];
+    estado.posiciones[m] = { x: Math.round(p.x / PASO_IMAN) * PASO_IMAN, y: Math.round(p.y / PASO_IMAN) * PASO_IMAN };
+    posicionar(m);
+  }
+  tarjeta(m).classList.remove('levantado');
+  gesto = null;
+  if (!estado.ajustes.pistaVista) { estado.ajustes.pistaVista = true; mostrarPista(); }
+  guardar();
+}
+
+$('#pista').addEventListener('click', () => { estado.ajustes.pistaVista = true; guardar(); mostrarPista(); });
+
+function mostrarPista() {
+  const el = $('#pista');
+  if (estado.ajustes.pistaVista || estado.ajustes.bloqueado) { el.hidden = true; return; }
+  el.textContent = 'Mantené apretado un mes y arrastralo para ordenarlo a tu manera';
+  el.hidden = false;
+}
+
+// ---------------------------------------------------------------------------
+// Hojas (pantallas que se abren encima). El botón "atrás" del teléfono las cierra.
+
+const pila = [];
+const abierta = id => pila.includes(id);
+
+function abrirHoja(id) {
+  if (abierta(id)) return;
+  pila.push(id);
+  $('#' + id).classList.add('abierta');
+  history.pushState({ hoja: id }, '');
+}
+function cerrarHoja() { if (pila.length) history.back(); }
+
+addEventListener('popstate', () => {
+  if (!$('#dialogo').hidden) {
+    cerrarDialogo(null);
+    if (pila.length) history.pushState({ hoja: pila.at(-1) }, '');
+    return;
+  }
+  const id = pila.pop();
+  if (id) $('#' + id).classList.remove('abierta');
+});
+$$('.hoja .volver').forEach(b => b.addEventListener('click', cerrarHoja));
+
+// ---------------------------------------------------------------------------
+// Diálogos y tostadas
+
+let resolverDialogo = null;
+function preguntar({ titulo, texto = '', opciones, campo = null }) {
+  const d = $('#dialogo');
+  d.innerHTML = `<h3>${esc(titulo)}</h3>${texto ? `<p>${esc(texto)}</p>` : ''}
+    ${campo ? `<input class="campo" id="dialogo-campo" type="${campo.tipo || 'text'}" value="${esc(campo.valor || '')}" placeholder="${esc(campo.ayuda || '')}">` : ''}
+    ${opciones.map((o, i) => `<button class="boton ${o.clase || ''}" data-i="${i}">${esc(o.texto)}</button>`).join('')}`;
+  d.hidden = false; $('#velo').hidden = false;
+  const entrada = $('#dialogo-campo');
+  if (entrada) { entrada.focus(); entrada.select(); }
+  return new Promise(res => {
+    resolverDialogo = res;
+    d.onclick = e => {
+      const b = e.target.closest('button[data-i]');
+      if (!b) return;
+      const o = opciones[+b.dataset.i];
+      cerrarDialogo(o.valor === undefined ? null : (campo && o.valor === true ? entrada.value : o.valor));
+    };
+    if (entrada) entrada.onkeydown = e => { if (e.key === 'Enter') cerrarDialogo(entrada.value); };
+  });
+}
+function cerrarDialogo(valor) {
+  $('#dialogo').hidden = true; $('#velo').hidden = true;
+  const r = resolverDialogo; resolverDialogo = null;
+  r?.(valor);
+}
+$('#velo').addEventListener('click', () => cerrarDialogo(null));
+
+function tostada(texto) {
+  const t = $('#tostada');
+  t.textContent = texto;
+  t.classList.add('visible');
+  clearTimeout(tostada.t);
+  tostada.t = setTimeout(() => t.classList.remove('visible'), 2600);
+}
+
+// ---------------------------------------------------------------------------
+// Vista de mes y lista del día
+
+let mesVista = { anio, mes: 0, dia: L.hoy() };
+
+function abrirMes(a, m, dia) {
+  const hoyK = L.hoy();
+  const enMes = k => k && k.startsWith(`${a}-${String(m + 1).padStart(2, '0')}`);
+  mesVista = { anio: a, mes: m, dia: enMes(dia) ? dia : enMes(hoyK) ? hoyK : L.clave(new Date(a, m, 1)) };
+  dibujarMesGrande();
+  abrirHoja('hoja-mes');
+}
+
+function moverMes(delta) {
+  const d = new Date(mesVista.anio, mesVista.mes + delta, 1);
+  const dia = Math.min(+mesVista.dia.slice(8), L.diasDelMes(d.getFullYear(), d.getMonth()));
+  mesVista = { anio: d.getFullYear(), mes: d.getMonth(), dia: L.clave(new Date(d.getFullYear(), d.getMonth(), dia)) };
+  dibujarMesGrande();
+}
+$('#mes-menos').addEventListener('click', () => moverMes(-1));
+$('#mes-mas').addEventListener('click', () => moverMes(1));
+
+function dibujarMesGrande() {
+  const { anio: a, mes: m } = mesVista;
+  $('#mes-titulo').textContent = `${L.MESES[m]} ${a}`;
+  const celdas = L.celdasMes(a, m, estado.ajustes.inicioSemana);
+  const idx = L.indice(estado.eventos, L.clave(new Date(a, m, 1)), L.clave(new Date(a, m, L.diasDelMes(a, m))));
+  const hoyK = L.hoy();
+  const html = celdas.map((k, i) => {
+    if (!k) return '<span class="celda vacia"></span>';
+    const lista = idx.get(k) || [];
+    const ds = L.diaSemana(k);
+    const col = i % 7;
+    const marcas = lista.slice(0, 3).map(e => {
+      const c = [!e.primero && col > 0 ? 'sigue' : '', !e.ultimo && col < 6 ? 'continua' : ''].join(' ').trim();
+      return `<i style="--c:${colorDe(e.ev)}"${c ? ` class="${c}"` : ''}></i>`;
+    }).join('') + (lista.length > 3 ? `<small>+${lista.length - 3}</small>` : '');
+    const clases = ['celda', k === hoyK ? 'hoy' : '', k === mesVista.dia ? 'elegida' : '', ds === 0 || ds === 6 ? 'finde' : ''].filter(Boolean).join(' ');
+    return `<button class="${clases}" data-d="${k}" aria-label="${L.textoFechaLarga(k)}${lista.length ? `, ${lista.length} eventos` : ''}"><span class="n">${+k.slice(8)}</span><span class="marcas">${marcas}</span></button>`;
+  }).join('');
+  $('#mes-grande').innerHTML = `<div class="sem">${iniciales().map(d => `<span>${d}</span>`).join('')}</div><div class="dias">${html}</div>`;
+  dibujarDia(idx.get(mesVista.dia) || []);
+}
+
+function dibujarDia(lista) {
+  const k = mesVista.dia;
+  const hoyK = L.hoy();
+  $('#dia-titulo').textContent = (k === hoyK ? 'Hoy, ' : k === L.sumarDias(hoyK, 1) ? 'Mañana, ' : '') + L.textoFechaLarga(k);
+  $('#dia-lista').innerHTML = lista.length ? lista.map(e => itemHtml(e, k)).join('') : '<li class="vacio">Nada programado. Tocá “+ Agregar”.</li>';
+}
+
+$('#mes-grande').addEventListener('click', e => {
+  const b = e.target.closest('[data-d]');
+  if (!b) return;
+  if (b.dataset.d === mesVista.dia) { abrirEditor(null, b.dataset.d); return; }
+  mesVista.dia = b.dataset.d;
+  dibujarMesGrande();
+});
+
+// Deslizar el mes grande hacia los costados cambia de mes.
+{
+  let inicio = null;
+  const g = $('#mes-grande');
+  g.addEventListener('pointerdown', e => { inicio = { x: e.clientX, y: e.clientY }; });
+  g.addEventListener('pointerup', e => {
+    if (!inicio) return;
+    const dx = e.clientX - inicio.x, dy = e.clientY - inicio.y;
+    inicio = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) moverMes(dx < 0 ? 1 : -1);
+  });
+}
+
+$('#dia-nuevo').addEventListener('click', () => abrirEditor(null, mesVista.dia));
+
+const ICONO_TIPO = { cita: '👤 ', tarea: '' };
+
+function itemHtml({ ev, ocurrencia, primero, ultimo }, dia) {
+  const hecho = ev.tipo === 'tarea' && (ev.hechos || []).includes(ocurrencia);
+  let hora;
+  if (ev.todoElDia) hora = '<b>Todo</b>el día';
+  else if (primero && ultimo) hora = `<b>${ev.horaInicio || ''}</b>${ev.horaFin || ''}`;
+  else if (primero) hora = `<b>${ev.horaInicio || ''}</b>sigue`;
+  else if (ultimo) hora = `<b>hasta</b>${ev.horaFin || ''}`;
+  else hora = '<b>Todo</b>el día';
+  const extra = L.tramo(ev);
+  const detalle = [
+    extra && dia ? `Día ${L.diferenciaDias(ocurrencia, dia) + 1} de ${extra + 1}` : '',
+    ev.con ? `con ${ev.con}` : '',
+    ev.lugar,
+    L.textoRepeticion(ev.repetir),
+    ev.aviso != null && ev.aviso >= 0 ? `🔔 ${L.textoAviso(ev.aviso)}` : '',
+  ].filter(Boolean).join(' · ');
+  return `<li class="item${hecho ? ' hecho' : ''}" data-id="${ev.id}" data-oc="${ocurrencia}" style="--c:${colorDe(ev)}">
+    <span class="franja"></span><span class="hora">${hora}</span>
+    <span class="texto"><b>${ICONO_TIPO[ev.tipo] || ''}${esc(ev.titulo)}</b>${detalle ? `<small>${esc(detalle)}</small>` : ''}</span>
+    ${ev.tipo === 'tarea' ? `<button class="tilde" aria-label="${hecho ? 'Marcar pendiente' : 'Marcar hecha'}">${hecho ? '✓' : ''}</button>` : ''}
+  </li>`;
+}
+
+function alTocarItem(e) {
+  const li = e.target.closest('.item');
+  if (!li) return;
+  const ev = estado.eventos.find(x => x.id === li.dataset.id);
+  if (!ev) return;
+  if (e.target.closest('.tilde')) {
+    ev.hechos = ev.hechos || [];
+    const i = ev.hechos.indexOf(li.dataset.oc);
+    i >= 0 ? ev.hechos.splice(i, 1) : ev.hechos.push(li.dataset.oc);
+    cambio();
+    return;
+  }
+  abrirEditor(ev, null, li.dataset.oc);
+}
+$('#dia-lista').addEventListener('click', alTocarItem);
+$('#agenda-lista').addEventListener('click', alTocarItem);
+
+// ---------------------------------------------------------------------------
+// Editor de eventos
+
+const form = $('#formulario');
+let editando = null; // { ev | null, ocurrencia }
+let colorElegido = null;
+let diasElegidos = [];
+
+form.aviso.innerHTML = L.OPCIONES_AVISO.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+$('#aviso-defecto').innerHTML = form.aviso.innerHTML;
+
+const sumarHora = (h, min) => {
+  const [a, b] = h.split(':').map(Number);
+  const t = Math.min(23 * 60 + 59, a * 60 + b + min);
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+};
+
+function abrirEditor(ev, fecha, ocurrencia = null) {
+  editando = { ev, ocurrencia };
+  const ahora = new Date();
+  const horaSig = `${String(Math.min(23, ahora.getHours() + 1)).padStart(2, '0')}:00`;
+  const d = ev || {
+    titulo: '', tipo: 'evento', todoElDia: false, fecha: fecha || L.hoy(), hasta: null,
+    horaInicio: horaSig, horaFin: sumarHora(horaSig, 60), repetir: { frec: 'no' },
+    aviso: estado.ajustes.avisoDefecto, con: '', lugar: '', notas: '', color: null,
+  };
+  $('#editor-titulo').textContent = ev ? (ev.repetir?.frec && ev.repetir.frec !== 'no' ? 'Editar serie' : 'Editar') : 'Nuevo';
+  form.titulo.value = d.titulo;
+  form.tipo.value = d.tipo || 'evento';
+  form.todoElDia.checked = !!d.todoElDia;
+  form.fecha.value = d.fecha;
+  form.hasta.value = d.hasta || d.fecha;
+  form.horaInicio.value = d.horaInicio || horaSig;
+  form.horaFin.value = d.horaFin || sumarHora(form.horaInicio.value, 60);
+  form.frec.value = d.repetir?.frec || 'no';
+  form.cada.value = d.repetir?.cada || 1;
+  form.repHasta.value = d.repetir?.hasta || '';
+  diasElegidos = [...(d.repetir?.dias || [])];
+  form.aviso.value = d.aviso == null ? -1 : d.aviso;
+  if (form.aviso.selectedIndex < 0) form.aviso.value = -1;
+  form.con.value = d.con || '';
+  form.lugar.value = d.lugar || '';
+  form.notas.value = d.notas || '';
+  colorElegido = d.color || null;
+  $('#eliminar').hidden = !ev;
+  actualizarEditor();
+  abrirHoja('hoja-editor');
+  if (!ev) setTimeout(() => form.titulo.focus(), 300);
+}
+
+function actualizarEditor() {
+  form.classList.toggle('sin-hora', form.todoElDia.checked);
+  form.classList.toggle('es-cita', form.tipo.value === 'cita');
+  const frec = form.frec.value;
+  $('#repeticion').classList.toggle('visible', frec !== 'no');
+  $('#unidad').textContent = { diaria: 'días', laborables: 'semanas', semanal: 'semanas', mensual: 'meses', anual: 'años' }[frec] || '';
+  form.cada.closest('label').hidden = frec === 'laborables';
+  const ds = $('#dias-semana');
+  ds.classList.toggle('visible', frec === 'semanal');
+  if (frec === 'semanal' && !diasElegidos.length && form.fecha.value) diasElegidos = [L.diaSemana(form.fecha.value)];
+  const orden = Array.from({ length: 7 }, (_, i) => (i + estado.ajustes.inicioSemana) % 7);
+  ds.innerHTML = orden.map(d => `<button type="button" data-dia="${d}" aria-pressed="${diasElegidos.includes(d)}" aria-label="${L.DIAS[d]}">${L.DIAS_INICIAL[d]}</button>`).join('');
+  const actual = colorElegido || COLOR_TIPO[form.tipo.value];
+  $('#colores').innerHTML = COLORES.map(c => `<button type="button" data-c="${c}" style="--c:${c}" aria-pressed="${c === actual}" aria-label="Color"></button>`).join('');
+}
+
+form.addEventListener('change', e => {
+  if (e.target.name === 'fecha' && (!form.hasta.value || form.hasta.value < form.fecha.value)) form.hasta.value = form.fecha.value;
+  if (e.target.name === 'hasta' && form.hasta.value && form.hasta.value < form.fecha.value) form.hasta.value = form.fecha.value;
+  if (e.target.name === 'horaInicio' && form.hasta.value === form.fecha.value && form.horaFin.value <= form.horaInicio.value) {
+    form.horaFin.value = sumarHora(form.horaInicio.value, 60);
+  }
+  actualizarEditor();
+});
+$('#dias-semana').addEventListener('click', e => {
+  const b = e.target.closest('[data-dia]');
+  if (!b) return;
+  const d = +b.dataset.dia;
+  diasElegidos = diasElegidos.includes(d) ? diasElegidos.filter(x => x !== d) : [...diasElegidos, d];
+  if (!diasElegidos.length) diasElegidos = [d];
+  actualizarEditor();
+});
+$('#colores').addEventListener('click', e => {
+  const b = e.target.closest('[data-c]');
+  if (!b) return;
+  colorElegido = b.dataset.c === COLOR_TIPO[form.tipo.value] ? null : b.dataset.c;
+  actualizarEditor();
+});
+
+form.addEventListener('submit', e => { e.preventDefault(); guardarEditor(); });
+$('#guardar').addEventListener('click', guardarEditor);
+
+function guardarEditor() {
+  const titulo = form.titulo.value.trim();
+  if (!titulo) { form.titulo.focus(); tostada('Poné un título'); return; }
+  if (!form.fecha.value) { tostada('Falta la fecha'); return; }
+  const frec = form.frec.value;
+  const aviso = +form.aviso.value;
+  const datos = {
+    titulo,
+    tipo: form.tipo.value,
+    todoElDia: form.todoElDia.checked,
+    fecha: form.fecha.value,
+    hasta: form.hasta.value && form.hasta.value > form.fecha.value ? form.hasta.value : null,
+    horaInicio: form.todoElDia.checked ? null : form.horaInicio.value || null,
+    horaFin: form.todoElDia.checked ? null : form.horaFin.value || null,
+    repetir: frec === 'no' ? { frec: 'no' } : {
+      frec,
+      cada: Math.max(1, +form.cada.value || 1),
+      hasta: form.repHasta.value || null,
+      ...(frec === 'semanal' ? { dias: [...diasElegidos].sort() } : {}),
+    },
+    aviso: aviso >= 0 ? aviso : null,
+    con: form.tipo.value === 'cita' ? form.con.value.trim() : '',
+    lugar: form.lugar.value.trim(),
+    notas: form.notas.value.trim(),
+    color: colorElegido,
+  };
+  if (editando.ev) Object.assign(editando.ev, datos);
+  else estado.eventos.push({ id: nuevoId(), creado: Date.now(), excepciones: [], hechos: [], ...datos });
+  cambio();
+  cerrarHoja();
+  tostada(editando.ev ? 'Cambios guardados' : 'Agregado');
+  if (datos.aviso != null && 'Notification' in window && Notification.permission === 'default') {
+    setTimeout(pedirPermisoAvisos, 500);
+  }
+}
+
+$('#eliminar').addEventListener('click', async () => {
+  const { ev, ocurrencia } = editando;
+  if (!ev) return;
+  const repite = ev.repetir?.frec && ev.repetir.frec !== 'no';
+  const r = await preguntar({
+    titulo: `¿Eliminar “${ev.titulo}”?`,
+    texto: repite ? 'Se repite. ¿Qué querés borrar?' : '',
+    opciones: [
+      ...(repite && ocurrencia ? [{ texto: `Sólo el ${L.textoFechaCorta(ocurrencia)}`, valor: 'uno' }] : []),
+      { texto: repite ? 'Toda la serie' : 'Eliminar', valor: 'todo', clase: 'peligro' },
+      { texto: 'Cancelar' },
+    ],
+  });
+  if (!r) return;
+  if (r === 'uno') ev.excepciones = [...(ev.excepciones || []), ocurrencia];
+  else estado.eventos = estado.eventos.filter(x => x !== ev);
+  cambio();
+  cerrarHoja();
+  tostada('Eliminado');
+});
+
+// ---------------------------------------------------------------------------
+// Agenda
+
+function dibujarAgenda() {
+  const q = $('#buscar').value.trim().toLowerCase();
+  const hoyK = L.hoy();
+  const desde = q ? L.sumarDias(hoyK, -365) : hoyK;
+  const hasta = L.sumarDias(hoyK, q ? 730 : 120);
+  const coincide = ev => !q || [ev.titulo, ev.lugar, ev.notas, ev.con].some(t => (t || '').toLowerCase().includes(q));
+  const idx = L.indice(estado.eventos.filter(coincide), desde, hasta);
+  const dias = [...idx.keys()].sort();
+  let html = '', total = 0;
+  for (const k of dias) {
+    const lista = q ? idx.get(k).filter(e => e.primero) : idx.get(k);
+    if (!lista.length) continue;
+    const rel = k === hoyK ? 'Hoy' : k === L.sumarDias(hoyK, 1) ? 'Mañana' : '';
+    const d = L.leer(k);
+    html += `<div class="grupo${rel === 'Hoy' ? ' es-hoy' : ''}">${rel || L.DIAS[d.getDay()]}<small>${d.getDate()} de ${L.MESES[d.getMonth()].toLowerCase()}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}</small></div>`;
+    html += `<ul class="lista">${lista.map(e => itemHtml(e, k)).join('')}</ul>`;
+    if ((total += lista.length) > 300) break;
+  }
+  $('#agenda-lista').innerHTML = html || `<p class="vacio">${q ? 'No encontré nada con eso.' : 'No hay nada en los próximos cuatro meses.'}</p>`;
+}
+$('#buscar').addEventListener('input', dibujarAgenda);
+$('#abrir-agenda').addEventListener('click', () => { dibujarAgenda(); abrirHoja('hoja-agenda'); });
+
+// ---------------------------------------------------------------------------
+// Ordenar los meses
+
+function miniatura(posiciones) {
+  const c = L.caja(posiciones);
+  const pad = 20;
+  return `<svg viewBox="${c.x - pad} ${c.y - pad} ${c.ancho + pad * 2} ${c.alto + pad * 2}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    ${posiciones.map((p, m) => `<rect x="${p.x}" y="${p.y}" width="${L.ANCHO_MES}" height="${L.ALTO_MES}" rx="24" vector-effect="non-scaling-stroke"/>
+      <text x="${p.x + L.ANCHO_MES / 2}" y="${p.y + L.ALTO_MES / 2}" dy=".35em" text-anchor="middle">${m + 1}</text>`).join('')}</svg>`;
+}
+
+function dibujarOrdenar() {
+  $('#modelos').innerHTML = Object.entries(L.DISPOSICIONES).map(([k, d]) =>
+    `<button class="modelo" data-k="${k}">${miniatura(d.posiciones())}<span>${d.nombre}</span></button>`).join('');
+  $('#mis-ordenes').innerHTML = estado.ordenes.length
+    ? estado.ordenes.map((o, i) => `<div class="orden-guardado"><span>${esc(o.nombre)}</span><button class="chip fuerte" data-usar="${i}">Usar</button><button class="chip" data-borrar="${i}" aria-label="Borrar">✕</button></div>`).join('')
+    : '<p class="ayuda">Todavía no guardaste ninguno. Acomodá los meses y guardalo para volver a él cuando quieras.</p>';
+  $('#iman').checked = estado.ajustes.iman;
+}
+
+function aplicarPosiciones(posiciones) {
+  animar(() => {
+    estado.posiciones = posiciones.map(p => ({ ...p }));
+    posicionarTodos();
+    vista = L.encuadrar(L.caja(estado.posiciones), innerWidth, innerHeight);
+    aplicarVista();
+  });
+  guardarVista();
+  guardar();
+}
+
+$('#modelos').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]');
+  if (!b) return;
+  cerrarHoja();
+  setTimeout(() => aplicarPosiciones(L.DISPOSICIONES[b.dataset.k].posiciones()), 200);
+});
+$('#mis-ordenes').addEventListener('click', async e => {
+  const usar = e.target.closest('[data-usar]'), borrar = e.target.closest('[data-borrar]');
+  if (usar) { cerrarHoja(); setTimeout(() => aplicarPosiciones(estado.ordenes[+usar.dataset.usar].posiciones), 200); }
+  if (borrar) {
+    const o = estado.ordenes[+borrar.dataset.borrar];
+    if (await preguntar({ titulo: `¿Borrar “${o.nombre}”?`, opciones: [{ texto: 'Borrar', valor: true, clase: 'peligro' }, { texto: 'Cancelar' }] })) {
+      estado.ordenes.splice(+borrar.dataset.borrar, 1); guardar(); dibujarOrdenar();
+    }
+  }
+});
+$('#guardar-orden').addEventListener('click', async () => {
+  const nombre = await preguntar({
+    titulo: 'Guardar este orden', campo: { valor: `Mi orden ${estado.ordenes.length + 1}`, ayuda: 'Nombre' },
+    opciones: [{ texto: 'Guardar', valor: true, clase: 'fuerte' }, { texto: 'Cancelar' }],
+  });
+  if (!nombre || !nombre.trim()) return;
+  estado.ordenes.push({ nombre: nombre.trim(), posiciones: estado.posiciones.map(p => ({ ...p })) });
+  guardar(); dibujarOrdenar(); tostada('Orden guardado');
+});
+$('#iman').addEventListener('change', e => { estado.ajustes.iman = e.target.checked; guardar(); });
+$('#encuadrar').addEventListener('click', () => { cerrarHoja(); setTimeout(() => encuadrarTodo(), 200); });
+$('#abrir-ordenar').addEventListener('click', () => { dibujarOrdenar(); abrirHoja('hoja-ordenar'); });
+
+// Candado: con el candado puesto los meses no se pueden levantar.
+function dibujarCandado() {
+  const b = $('#candado'), fijo = estado.ajustes.bloqueado;
+  b.setAttribute('aria-pressed', fijo);
+  b.querySelector('.ic').textContent = fijo ? '🔒' : '🔓';
+  b.querySelector('span:last-child').textContent = fijo ? 'Fijos' : 'Sueltos';
+  b.setAttribute('aria-label', fijo ? 'Meses fijos: tocá para soltarlos' : 'Meses sueltos: tocá para fijarlos');
+}
+$('#candado').addEventListener('click', () => {
+  estado.ajustes.bloqueado = !estado.ajustes.bloqueado;
+  guardar(); dibujarCandado(); mostrarPista();
+  tostada(estado.ajustes.bloqueado ? 'Meses fijos: ya no se mueven' : 'Meses sueltos: mantené apretado uno para moverlo');
+});
+
+// ---------------------------------------------------------------------------
+// Barra de arriba
+
+function cambiarAnio(a) {
+  if (!Number.isFinite(a) || a < 1900 || a > 2200) return;
+  anio = a; indiceAnio = null; dibujarMeses();
+}
+$('#anio-menos').addEventListener('click', () => cambiarAnio(anio - 1));
+$('#anio-mas').addEventListener('click', () => cambiarAnio(anio + 1));
+$('#anio').addEventListener('click', async () => {
+  const v = await preguntar({ titulo: 'Ir al año', campo: { tipo: 'number', valor: anio }, opciones: [{ texto: 'Ir', valor: true, clase: 'fuerte' }, { texto: 'Cancelar' }] });
+  if (v) cambiarAnio(parseInt(v, 10));
+});
+$('#ir-hoy').addEventListener('click', () => {
+  const d = new Date();
+  if (anio !== d.getFullYear()) cambiarAnio(d.getFullYear());
+  centrarEnMes(d.getMonth());
+});
+$('#nuevo').addEventListener('click', () => abrirEditor(null, abierta('hoja-mes') ? mesVista.dia : L.hoy()));
+
+// ---------------------------------------------------------------------------
+// Avisos (notificaciones)
+
+let temporizadores = [];
+
+function programarAvisos() {
+  temporizadores.forEach(clearTimeout);
+  temporizadores = [];
+  const ahora = Date.now();
+  // Los que se pasaron hace poco (app cerrada o teléfono dormido) suenan ahora.
+  for (const a of L.avisosEntre(estado.eventos, ahora - 2 * 3600e3, ahora + 36 * 3600e3)) {
+    if (estado.avisados[a.id]) continue;
+    const espera = a.en - ahora;
+    if (espera <= 0) dispararAviso(a);
+    else temporizadores.push(setTimeout(() => dispararAviso(a), espera));
+  }
+  for (const [id, t] of Object.entries(estado.avisados)) if (t < ahora - 3 * 864e5) delete estado.avisados[id];
+}
+
+function cuandoTexto(ev, oc) {
+  const hoyK = L.hoy();
+  const dia = oc === hoyK ? 'Hoy' : oc === L.sumarDias(hoyK, 1) ? 'Mañana' : L.textoFechaLarga(oc);
+  return `${dia}${ev.todoElDia || !ev.horaInicio ? '' : ' a las ' + ev.horaInicio}`;
+}
+
+function dispararAviso({ ev, ocurrencia, id }) {
+  estado.avisados[id] = Date.now();
+  guardar();
+  const cuerpo = [cuandoTexto(ev, ocurrencia), ev.con ? `con ${ev.con}` : '', ev.lugar].filter(Boolean).join(' · ');
+  if (document.visibilityState === 'visible') { tostada(`🔔 ${ev.titulo} — ${cuerpo}`); navigator.vibrate?.([80, 60, 80]); }
+  mostrarNotificacion(ev.titulo, cuerpo, id);
+}
+
+async function mostrarNotificacion(titulo, cuerpo, tag) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const opciones = { body: cuerpo, tag, icon: 'iconos/icono-192.png', badge: 'iconos/icono-192.png', vibrate: [80, 60, 80] };
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) { await reg.showNotification(titulo, opciones); return; }
+  } catch { /* sin service worker: se usa la notificación común */ }
+  try { new Notification(titulo, opciones); } catch { /* navegador sin soporte */ }
+}
+
+async function pedirPermisoAvisos() {
+  if (!('Notification' in window)) { tostada('Este navegador no permite avisos'); return; }
+  const r = await Notification.requestPermission();
+  dibujarEstadoAvisos();
+  tostada(r === 'granted' ? 'Avisos activados' : 'Avisos desactivados en el navegador');
+}
+
+function dibujarEstadoAvisos() {
+  const p = 'Notification' in window ? Notification.permission : 'no';
+  $('#estado-avisos').textContent = { granted: 'Avisos activados ✓', denied: 'Bloqueados en el navegador', default: 'Avisos sin activar', no: 'Este navegador no permite avisos' }[p];
+  $('#activar-avisos').hidden = p !== 'default';
+}
+$('#activar-avisos').addEventListener('click', pedirPermisoAvisos);
+$('#probar-aviso').addEventListener('click', async () => {
+  if ('Notification' in window && Notification.permission === 'default') await pedirPermisoAvisos();
+  tostada('En 5 segundos llega un aviso de prueba');
+  setTimeout(() => mostrarNotificacion('Aviso de prueba', 'Así te van a llegar los recordatorios', 'prueba'), 5000);
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { programarAvisos(); dibujarMeses(); }
+});
+setInterval(programarAvisos, 3600e3);
+
+// ---------------------------------------------------------------------------
+// Ajustes: semana, importar/exportar, instalar
+
+function dibujarAjustes() {
+  dibujarEstadoAvisos();
+  $('#aviso-defecto').value = estado.ajustes.avisoDefecto ?? -1;
+  $('#inicio-semana').value = estado.ajustes.inicioSemana;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  $('#ayuda-instalar').textContent = standalone ? 'La app está instalada en este teléfono.'
+    : ios ? 'Para instalarla en el iPhone: tocá Compartir y después “Agregar a inicio”. Los avisos en iPhone sólo funcionan con la app instalada.'
+      : instalador ? '' : 'Para instalarla: en el menú del navegador, “Instalar app” o “Agregar a la pantalla principal”.';
+}
+$('#abrir-ajustes').addEventListener('click', () => { dibujarAjustes(); abrirHoja('hoja-ajustes'); });
+$('#aviso-defecto').addEventListener('change', e => { estado.ajustes.avisoDefecto = +e.target.value; guardar(); });
+$('#inicio-semana').addEventListener('change', e => { estado.ajustes.inicioSemana = +e.target.value; guardar(); dibujarMeses(); });
+
+let instalador = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalador = e; $('#instalar').hidden = false; });
+$('#instalar').addEventListener('click', async () => {
+  if (!instalador) return;
+  instalador.prompt();
+  await instalador.userChoice;
+  instalador = null; $('#instalar').hidden = true; dibujarAjustes();
+});
+
+async function entregarArchivo(nombre, contenido, tipo) {
+  const archivo = new File([contenido], nombre, { type: tipo });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [archivo] })) {
+    try { await navigator.share({ files: [archivo], title: nombre }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(archivo);
+  a.download = nombre;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function elegirArchivo(acepta) {
+  const input = $('#archivo');
+  input.accept = acepta;
+  input.value = '';
+  return new Promise(res => { input.onchange = () => res(input.files[0] || null); input.click(); });
+}
+
+$('#exportar-ics').addEventListener('click', () => {
+  if (!estado.eventos.length) { tostada('No hay eventos para exportar'); return; }
+  entregarArchivo('calendario.ics', exportarIcs(estado.eventos), 'text/calendar');
+});
+$('#importar-ics').addEventListener('click', async () => {
+  const f = await elegirArchivo('.ics,text/calendar');
+  if (!f) return;
+  try {
+    const nuevos = importarIcs(await f.text());
+    if (!nuevos.length) { tostada('No encontré eventos en ese archivo'); return; }
+    for (const n of nuevos) estado.eventos.push({ id: nuevoId(), creado: Date.now(), hechos: [], ...n });
+    cambio();
+    tostada(`Importé ${nuevos.length} evento${nuevos.length === 1 ? '' : 's'}`);
+  } catch { tostada('No pude leer ese archivo'); }
+});
+$('#exportar-copia').addEventListener('click', () => {
+  const { eventos, posiciones, capas, ajustes, ordenes } = estado;
+  entregarArchivo(`lienzo-copia-${L.hoy()}.json`, JSON.stringify({ app: 'lienzo-calendario', version: 1, eventos, posiciones, capas, ajustes, ordenes }, null, 1), 'application/json');
+});
+$('#importar-copia').addEventListener('click', async () => {
+  const f = await elegirArchivo('.json,application/json');
+  if (!f) return;
+  let d;
+  try { d = JSON.parse(await f.text()); } catch { tostada('Ese archivo no es una copia válida'); return; }
+  if (!d || d.app !== 'lienzo-calendario' || !Array.isArray(d.eventos)) { tostada('Ese archivo no es una copia de esta app'); return; }
+  const ok = await preguntar({
+    titulo: 'Restaurar copia', texto: `Reemplaza lo que hay ahora por ${d.eventos.length} eventos y el orden de meses de la copia.`,
+    opciones: [{ texto: 'Restaurar', valor: true, clase: 'fuerte' }, { texto: 'Cancelar' }],
+  });
+  if (!ok) return;
+  Object.assign(estado, {
+    eventos: d.eventos,
+    posiciones: Array.isArray(d.posiciones) && d.posiciones.length === 12 ? d.posiciones : estado.posiciones,
+    capas: Array.isArray(d.capas) && d.capas.length === 12 ? d.capas : estado.capas,
+    ajustes: { ...estado.ajustes, ...(d.ajustes || {}) },
+    ordenes: Array.isArray(d.ordenes) ? d.ordenes : [],
+  });
+  cambio(); dibujarCandado(); encuadrarTodo();
+  tostada('Copia restaurada');
+});
+$('#borrar-todo').addEventListener('click', async () => {
+  const ok = await preguntar({
+    titulo: '¿Borrar todo?', texto: 'Se borran todos los eventos de este teléfono. El orden de los meses se mantiene.',
+    opciones: [{ texto: 'Borrar todos los eventos', valor: true, clase: 'peligro' }, { texto: 'Cancelar' }],
+  });
+  if (!ok) return;
+  estado.eventos = []; estado.avisados = {};
+  cambio(); tostada('Listo, calendario vacío');
+});
+
+// ---------------------------------------------------------------------------
+// Arranque
+
+dibujarMeses();
+dibujarCandado();
+if (estado.vista) aplicarVista(); else encuadrarTodo(false);
+mostrarPista();
+programarAvisos();
+addEventListener('resize', () => aplicarVista());
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* sin modo sin conexión */ });
+}
+
+// Para pruebas automáticas y depuración desde la consola.
+window.__calendario = { estado, L };

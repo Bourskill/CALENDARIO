@@ -1,0 +1,67 @@
+# Lienzo · Calendario
+
+Calendario para el celular en el que **los meses están sueltos sobre un lienzo**: cada mes se
+puede arrastrar a donde uno lo imagina (en fila, en columna, en círculo, como sea), y ese orden
+queda guardado.
+
+Es una app web instalable (PWA): se abre desde el navegador del teléfono y se agrega a la
+pantalla de inicio como una app más. No necesita servidor ni cuenta: todo se guarda en el
+teléfono.
+
+## Qué hace
+
+- **Lienzo**: mantener apretado un mes lo levanta para arrastrarlo; arrastrar el fondo mueve el
+  lienzo; pellizcar acerca o aleja. El candado fija los meses para que no se muevan sin querer.
+  "Ordenar" trae modelos (almanaque, fila, columna, reloj, serpentina…), imán a la grilla y
+  órdenes propios guardados con nombre.
+- **Eventos, citas y tareas**: todo el día o con horario, de varios días, con color, lugar,
+  notas y "con quién" (citas). Las tareas se tildan como hechas.
+- **Repeticiones**: diaria, de lunes a viernes, semanal (eligiendo días), mensual y anual, cada
+  N, con fecha de fin y borrando un solo día de la serie.
+- **Avisos**: notificaciones desde "a la hora" hasta "1 semana antes".
+- **Agenda** de los próximos meses con buscador.
+- **Importar y exportar .ics** (Google Calendar, iPhone, Outlook) y copia de seguridad en JSON.
+- Funciona sin conexión y respeta el modo oscuro del teléfono.
+
+### Sobre los avisos
+
+Una app web no puede programar una notificación para cuando está cerrada del todo sin un
+servidor de por medio. Los avisos suenan con la app abierta o en segundo plano, y si se pasaron
+mientras estaba cerrada, suenan apenas se abre (hasta 2 horas tarde). Para avisos garantizados,
+"Exportar .ics" lleva los avisos al calendario del teléfono. En iPhone los avisos sólo andan con
+la app instalada en la pantalla de inicio (iOS 16.4 o más nuevo).
+
+## Correrla en local
+
+No tiene build ni dependencias. Cualquier servidor estático sirve:
+
+```bash
+cd CALENDARIO
+python3 -m http.server 8080
+```
+
+y abrir `http://localhost:8080`. Para probarla en el celular hace falta HTTPS (lo exigen el
+service worker y las notificaciones), así que conviene publicarla.
+
+## Publicarla
+
+En Netlify: un sitio nuevo apuntando a este repositorio sin **Base directory**,
+sin comando de build y **Publish directory** la raíz del repositorio (o arrastrar la carpeta a
+app.netlify.com/drop). También sirve GitHub Pages o cualquier hosting estático.
+
+Al cambiar archivos de la app, subir `VERSION` en `sw.js` para que los teléfonos que ya la
+tienen instalada tomen la versión nueva.
+
+## Pruebas
+
+```bash
+cd CALENDARIO
+npm run prueba
+```
+
+## Archivos
+
+- `logica.js` — fechas, repeticiones, avisos y modelos de orden (sin DOM, se prueba con Node).
+- `ics.js` — exportar e importar iCalendar.
+- `app.js` — interfaz: lienzo y gestos, vista de mes, editor, agenda, avisos y ajustes.
+- `sw.js` — funcionamiento sin conexión y apertura de la app al tocar un aviso.

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17181b" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Lienzo">
+  <meta name="description" content="Calendario con los meses sueltos sobre un lienzo: ordenalos como los imaginás.">
+  <title>Lienzo · Calendario</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="iconos/icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="iconos/icono-180.png">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <!-- Lienzo: los meses se mueven libremente -->
+  <main id="lienzo" aria-label="Lienzo de meses">
+    <div id="mundo"></div>
+  </main>
+
+  <header class="barra-arriba">
+    <button class="boton-icono" id="anio-menos" aria-label="Año anterior">‹</button>
+    <button class="anio" id="anio" aria-label="Elegir año"></button>
+    <button class="boton-icono" id="anio-mas" aria-label="Año siguiente">›</button>
+    <span class="espacio"></span>
+    <button class="chip" id="ir-hoy">Hoy</button>
+  </header>
+
+  <nav class="barra-abajo" aria-label="Acciones">
+    <button class="accion" id="abrir-agenda"><span class="ic" aria-hidden="true">☰</span><span>Agenda</span></button>
+    <button class="accion" id="abrir-ordenar"><span class="ic" aria-hidden="true">⊞</span><span>Ordenar</span></button>
+    <button class="mas" id="nuevo" aria-label="Nuevo evento">+</button>
+    <button class="accion" id="candado" aria-pressed="false"><span class="ic" aria-hidden="true"></span><span></span></button>
+    <button class="accion" id="abrir-ajustes"><span class="ic" aria-hidden="true">⚙</span><span>Ajustes</span></button>
+  </nav>
+
+  <div id="pista" class="pista" hidden></div>
+
+  <!-- Hojas que se abren encima del lienzo -->
+  <section class="hoja" id="hoja-mes" aria-label="Mes">
+    <header class="hoja-cab">
+      <button class="boton-icono volver" aria-label="Volver">←</button>
+      <button class="boton-icono" id="mes-menos" aria-label="Mes anterior">‹</button>
+      <h2 id="mes-titulo"></h2>
+      <button class="boton-icono" id="mes-mas" aria-label="Mes siguiente">›</button>
+    </header>
+    <div class="hoja-cuerpo">
+      <div class="mes-grande" id="mes-grande"></div>
+      <div class="dia-cab">
+        <h3 id="dia-titulo"></h3>
+        <button class="chip fuerte" id="dia-nuevo">+ Agregar</button>
+      </div>
+      <ul class="lista" id="dia-lista"></ul>
+    </div>
+  </section>
+
+  <section class="hoja" id="hoja-agenda" aria-label="Agenda">
+    <header class="hoja-cab">
+      <button class="boton-icono volver" aria-label="Volver">←</button>
+      <h2>Agenda</h2>
+      <span class="espacio"></span>
+    </header>
+    <div class="hoja-cuerpo">
+      <input type="search" id="buscar" class="campo" placeholder="Buscar eventos, citas, lugares…" autocomplete="off">
+      <div id="agenda-lista"></div>
+    </div>
+  </section>
+
+  <section class="hoja" id="hoja-ordenar" aria-label="Ordenar meses">
+    <header class="hoja-cab">
+      <button class="boton-icono volver" aria-label="Volver">←</button>
+      <h2>Ordenar meses</h2>
+      <span class="espacio"></span>
+    </header>
+    <div class="hoja-cuerpo">
+      <p class="ayuda">En el lienzo, <b>mantené apretado un mes</b> y arrastralo a donde lo imagines. Arrastrá el fondo para moverte y pellizcá para acercar o alejar.</p>
+      <h3 class="seccion">Mis órdenes</h3>
+      <div id="mis-ordenes" class="lista-ordenes"></div>
+      <button class="boton" id="guardar-orden">Guardar el orden actual…</button>
+      <h3 class="seccion">Empezar de un modelo</h3>
+      <div id="modelos" class="modelos"></div>
+      <h3 class="seccion">Lienzo</h3>
+      <label class="fila-ajuste"><span>Imantar a la grilla</span><input type="checkbox" id="iman"></label>
+      <button class="boton" id="encuadrar">Encuadrar todos los meses</button>
+    </div>
+  </section>
+
+  <section class="hoja" id="hoja-ajustes" aria-label="Ajustes">
+    <header class="hoja-cab">
+      <button class="boton-icono volver" aria-label="Volver">←</button>
+      <h2>Ajustes</h2>
+      <span class="espacio"></span>
+    </header>
+    <div class="hoja-cuerpo">
+      <button class="boton fuerte" id="instalar" hidden>Instalar en el celular</button>
+      <p class="ayuda" id="ayuda-instalar"></p>
+
+      <h3 class="seccion">Avisos</h3>
+      <div class="fila-ajuste"><span id="estado-avisos">—</span><button class="chip" id="activar-avisos">Activar</button></div>
+      <label class="fila-ajuste"><span>Aviso para eventos nuevos</span><select id="aviso-defecto" class="campo chico"></select></label>
+      <button class="boton" id="probar-aviso">Probar un aviso</button>
+      <p class="ayuda">Los avisos suenan mientras la app esté abierta o en segundo plano. Para que suenen siempre, aunque cierres la app, exportá el calendario (.ics) al calendario del teléfono: lleva los avisos incluidos.</p>
+
+      <h3 class="seccion">Calendario</h3>
+      <label class="fila-ajuste"><span>La semana empieza el</span>
+        <select id="inicio-semana" class="campo chico"><option value="1">Lunes</option><option value="0">Domingo</option></select>
+      </label>
+
+      <h3 class="seccion">Datos</h3>
+      <p class="ayuda">Todo se guarda en este teléfono. Hacé una copia de vez en cuando.</p>
+      <div class="botones">
+        <button class="boton" id="exportar-ics">Exportar .ics</button>
+        <button class="boton" id="importar-ics">Importar .ics</button>
+        <button class="boton" id="exportar-copia">Copia de seguridad</button>
+        <button class="boton" id="importar-copia">Restaurar copia</button>
+      </div>
+      <button class="boton peligro" id="borrar-todo">Borrar todo</button>
+      <input type="file" id="archivo" hidden>
+    </div>
+  </section>
+
+  <section class="hoja" id="hoja-editor" aria-label="Evento">
+    <header class="hoja-cab">
+      <button class="boton-icono volver" aria-label="Cancelar">✕</button>
+      <h2 id="editor-titulo">Nuevo</h2>
+      <button class="chip fuerte" id="guardar">Guardar</button>
+    </header>
+    <form class="hoja-cuerpo editor" id="formulario" autocomplete="off">
+      <input class="campo titulo" name="titulo" placeholder="Título" required>
+      <div class="tipos" role="radiogroup" aria-label="Tipo">
+        <label><input type="radio" name="tipo" value="evento" checked><span>Evento</span></label>
+        <label><input type="radio" name="tipo" value="cita"><span>Cita</span></label>
+        <label><input type="radio" name="tipo" value="tarea"><span>Tarea</span></label>
+      </div>
+      <label class="fila-ajuste"><span>Todo el día</span><input type="checkbox" name="todoElDia"></label>
+      <div class="fila-campos">
+        <label>Empieza<input type="date" class="campo" name="fecha" required></label>
+        <label class="solo-hora">Hora<input type="time" class="campo" name="horaInicio"></label>
+      </div>
+      <div class="fila-campos">
+        <label>Termina<input type="date" class="campo" name="hasta"></label>
+        <label class="solo-hora">Hora<input type="time" class="campo" name="horaFin"></label>
+      </div>
+      <label class="bloque">Repetir
+        <select class="campo" name="frec">
+          <option value="no">No se repite</option>
+          <option value="diaria">Todos los días</option>
+          <option value="laborables">De lunes a viernes</option>
+          <option value="semanal">Cada semana</option>
+          <option value="mensual">Cada mes</option>
+          <option value="anual">Cada año</option>
+        </select>
+      </label>
+      <div class="repeticion" id="repeticion">
+        <label class="en-linea">Cada <input type="number" class="campo mini" name="cada" min="1" max="99" value="1"> <span id="unidad"></span></label>
+        <div class="dias-semana" id="dias-semana"></div>
+        <label class="en-linea">Hasta <input type="date" class="campo" name="repHasta"> <small>(vacío = siempre)</small></label>
+      </div>
+      <label class="bloque">Aviso<select class="campo" name="aviso"></select></label>
+      <label class="bloque solo-cita">Con quién<input class="campo" name="con" placeholder="Persona o empresa"></label>
+      <label class="bloque">Lugar<input class="campo" name="lugar" placeholder="Dirección o lugar"></label>
+      <div class="bloque">Color<div class="colores" id="colores"></div></div>
+      <label class="bloque">Notas<textarea class="campo" name="notas" rows="3"></textarea></label>
+      <button type="button" class="boton peligro" id="eliminar">Eliminar</button>
+    </form>
+  </section>
+
+  <div class="velo" id="velo" hidden></div>
+  <div class="dialogo" id="dialogo" role="dialog" aria-modal="true" hidden></div>
+  <div class="tostada" id="tostada" role="status" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
