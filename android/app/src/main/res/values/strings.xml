@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Lienzo</string>
-    <string name="title_activity_main">Lienzo</string>
+    <string name="app_name">Calendario Space</string>
+    <string name="title_activity_main">Calendario Space</string>
     <string name="package_name">com.bourskill.lienzocalendario</string>
     <string name="custom_url_scheme">com.bourskill.lienzocalendario</string>
 </resources>

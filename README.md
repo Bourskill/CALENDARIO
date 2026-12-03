@@ -1,4 +1,4 @@
-# Lienzo · Calendario
+# Calendario Space
 
 Calendario para el celular en el que **los meses están sueltos sobre un lienzo**: cada mes se
 puede arrastrar a donde uno lo imagina (en fila, en columna, en círculo, como sea), y ese orden
@@ -17,7 +17,8 @@ teléfono.
   levantado, pellizcándolo con otro dedo; con mouse, tirando de su esquina. "Ordenar" trae
   modelos (almanaque, fila, columna, reloj, serpentina…), el tamaño de todos a la vez y órdenes
   propios guardados con nombre.
-- **Vista del día**: al tocar un día se abre su programación dividida por horas, haya o no algo.
+- **Vista del día**: tocar un mes del lienzo abre el mes, y ahí tocar un día abre su programación
+  dividida por horas, haya o no algo.
   Tocar una hora libre crea un evento a esa hora; deslizar cambia de día.
 - **Eventos, citas y tareas**: todo el día o con horario, de varios días, con color, lugar,
   notas y "con quién" (citas). Las tareas se tildan como hechas.
@@ -61,12 +62,15 @@ tienen instalada tomen la versión nueva.
 
 ## APK para Android
 
-**Descargar:** [apk/Lienzo.apk](https://github.com/Bourskill/CALENDARIO/raw/main/apk/Lienzo.apk)
+**Descargar:** [apk/CalendarioSpace.apk](https://github.com/Bourskill/CALENDARIO/raw/main/apk/CalendarioSpace.apk)
 (abrir el link desde el celular e instalar; Android pide permiso para apps de fuera de Play Store).
 
 La carpeta `android/` es la misma app web metida en una app Android con
 [Capacitor](https://capacitorjs.com). En el APK los avisos los programa Android, así que suenan
-aunque la app esté cerrada; exportar abre "Compartir". El puente con Android está en `nativo.js`.
+aunque la app esté cerrada; exportar abre "Compartir"; el botón "atrás" cierra lo abierto y en el
+lienzo manda la app al fondo. Trae un **mosaico para el panel de control** (ajustes rápidos) que
+muestra lo próximo y abre la app (`MosaicoCalendario.java`; se agrega desde Ajustes o desde el
+lápiz del panel). El puente con Android está en `nativo.js`.
 
 Para compilar hace falta Node, Java 21 y el SDK de Android (`ANDROID_HOME`). Copiar
 `firma.properties` y `firma/lienzo.keystore` (que no se suben al repositorio) dentro de `android/`,

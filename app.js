@@ -66,6 +66,25 @@ function cambio() {
   if (abierta('hoja-dia')) dibujarDiaHoras();
   if (abierta('hoja-agenda')) dibujarAgenda();
   programarAvisos();
+  actualizarPanel();
+}
+
+// Mosaico del panel de control (APK): lo próximo de las dos semanas que vienen.
+function actualizarPanel() {
+  if (!N.nativo) return;
+  const hoyK = L.hoy(), hasta = L.sumarDias(hoyK, 14);
+  const idx = L.indice(estado.eventos, hoyK, hasta);
+  const lista = [];
+  // Día por día; dentro de cada día primero lo que tiene hora (un evento de
+  // todo el día no tapa al de las 9) y después lo de todo el día.
+  for (const k of [...idx.keys()].sort()) {
+    const inicioDia = L.instante(k, '00:00'), finDia = L.instante(L.sumarDias(k, 1), '00:00');
+    const pendientes = idx.get(k).filter(e => !(e.ev.tipo === 'tarea' && (e.ev.hechos || []).includes(e.ocurrencia)));
+    const { todoElDia, conHora } = L.horarioDelDia(pendientes);
+    for (const e of conHora) lista.push({ ini: inicioDia + e.ini * 6e4, fin: inicioDia + e.fin * 6e4, titulo: e.ev.titulo, todoElDia: false });
+    for (const e of todoElDia) lista.push({ ini: inicioDia, fin: finDia, titulo: e.ev.titulo, todoElDia: true });
+  }
+  N.actualizarPanel(lista.slice(0, 40));
 }
 
 // ---------------------------------------------------------------------------
@@ -270,8 +289,8 @@ function finPuntero(e) {
   clearTimeout(esperaLevantar);
   if (!gesto) return;
   if (gesto.tipo === 'pendiente' && e.type === 'pointerup' && gesto.m != null) {
-    abrirMes(anio, gesto.m, gesto.dia);
-    if (gesto.dia) abrirDia(gesto.dia);
+    // Tocar un mes abre el mes; el día se elige ahí (con el dedo es difícil acertarle a uno chiquito).
+    abrirMes(anio, gesto.m);
   } else if (gesto.tipo === 'tarjeta' && e.pointerId === gesto.id) {
     soltar();
   } else if (gesto.tipo === 'escalar' && punteros.size === 1) {
@@ -1123,11 +1142,21 @@ function dibujarAjustes() {
   $('#inicio-semana').value = estado.ajustes.inicioSemana;
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  $('#panel-rapido').hidden = !N.nativo;
   if (N.nativo) $('#ayuda-avisos').textContent = 'Los avisos los programa Android: suenan aunque la app esté cerrada o el teléfono se haya reiniciado.';
   $('#ayuda-instalar').textContent = N.nativo ? '' : standalone ? 'La app está instalada en este teléfono.'
     : ios ? 'Para instalarla en el iPhone: tocá Compartir y después “Agregar a inicio”. Los avisos en iPhone sólo funcionan con la app instalada.'
       : instalador ? '' : 'Para instalarla: en el menú del navegador, “Instalar app” o “Agregar a la pantalla principal”.';
 }
+$('#agregar-mosaico').addEventListener('click', async () => {
+  actualizarPanel();
+  const r = await N.pedirMosaico();
+  tostada({
+    'agregado': 'Listo: ya está en tu panel de control',
+    'ya-estaba': 'Ya está en tu panel de control',
+    'no-agregado': 'No se agregó. Podés agregarlo desde el lápiz del panel',
+  }[r] || 'Agregalo desde el lápiz (editar) del panel de control');
+});
 $('#abrir-ajustes').addEventListener('click', () => { dibujarAjustes(); abrirHoja('hoja-ajustes'); });
 $('#aviso-defecto').addEventListener('change', e => { estado.ajustes.avisoDefecto = +e.target.value; guardar(); });
 $('#inicio-semana').addEventListener('change', e => { estado.ajustes.inicioSemana = +e.target.value; guardar(); dibujarMeses(); });
@@ -1223,6 +1252,19 @@ if (estado.vista) aplicarVista(); else encuadrarTodo(false);
 mostrarPista();
 programarAvisos();
 addEventListener('resize', () => aplicarVista());
+
+actualizarPanel();
+
+// Botón "atrás" de Android: cierra lo que esté abierto (diálogo, editor, día, mes…)
+// y recién en el lienzo manda la app al fondo, sin cerrarla.
+if (N.nativo) {
+  N.alRetroceder(() => {
+    if (!$('#dialogo').hidden) cerrarDialogo(null);
+    else if (pila.length) cerrarHoja();
+    else N.minimizar();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') actualizarPanel(); });
+}
 
 if (!N.nativo && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => { /* sin modo sin conexión */ });

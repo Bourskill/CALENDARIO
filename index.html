@@ -8,9 +8,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Lienzo">
+  <meta name="apple-mobile-web-app-title" content="Calendario Space">
   <meta name="description" content="Calendario con los meses sueltos sobre un lienzo: ordenalos como los imaginás.">
-  <title>Lienzo · Calendario</title>
+  <title>Calendario Space</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="iconos/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="iconos/icono-180.png">
@@ -116,6 +116,12 @@
     <div class="hoja-cuerpo">
       <button class="boton fuerte" id="instalar" hidden>Instalar en el celular</button>
       <p class="ayuda" id="ayuda-instalar"></p>
+
+      <div id="panel-rapido" hidden>
+        <h3 class="seccion">Panel de control</h3>
+        <button class="boton" id="agregar-mosaico">Agregar al panel de control</button>
+        <p class="ayuda">Muestra lo próximo que tenés y abre el calendario. Si no aparece el aviso para agregarlo: bajá el panel de control, tocá el lápiz (editar) y arrastrá <b>Calendario Space</b> hasta tus accesos.</p>
+      </div>
 
       <h3 class="seccion">Avisos</h3>
       <div class="fila-ajuste"><span id="estado-avisos">—</span><button class="chip" id="activar-avisos">Activar</button></div>

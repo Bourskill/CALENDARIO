@@ -22,7 +22,7 @@ function plegar(linea) {
 
 export function exportarIcs(eventos) {
   const sello = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const l = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Lienzo//Calendario//ES', 'CALSCALE:GREGORIAN'];
+  const l = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Calendario Space//ES', 'CALSCALE:GREGORIAN'];
   for (const ev of eventos) {
     l.push('BEGIN:VEVENT', `UID:${ev.id}@lienzo-calendario`, `DTSTAMP:${sello}`, `SUMMARY:${escapar(ev.titulo)}`);
     const fin = ev.hasta && ev.hasta > ev.fecha ? ev.hasta : ev.fecha;

@@ -77,3 +77,15 @@ export async function compartirArchivo(nombre, contenido) {
     if (!/cancel/i.test(String(e?.message ?? e))) throw e;
   }
 }
+
+// Botón "atrás" de Android: la app decide qué cerrar en vez de salir.
+export function alRetroceder(fn) {
+  window.Capacitor.addListener('App', 'backButton', fn);
+}
+// Manda la app al fondo (como el botón de inicio), sin cerrarla.
+export const minimizar = () => llamar('App', 'minimizeApp').catch(() => {});
+
+// Mosaico del panel de control: le pasa los próximos eventos para mostrar.
+export const actualizarPanel = proximos => llamar('PanelRapido', 'actualizar', { proximos }).catch(() => {});
+// 'agregado' | 'ya-estaba' | 'no-agregado' | 'no-disponible'
+export const pedirMosaico = () => llamar('PanelRapido', 'pedirAgregar').then(r => r.resultado).catch(() => 'no-disponible');

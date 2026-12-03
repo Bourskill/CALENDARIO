@@ -1,6 +1,6 @@
 {
   "appId": "com.bourskill.lienzocalendario",
-  "appName": "Lienzo",
+  "appName": "Calendario Space",
   "webDir": "www",
   "plugins": {
     "LocalNotifications": {
