@@ -11,7 +11,7 @@ teléfono.
 ## Qué hace
 
 - **Lienzo**: mantener apretado un mes lo levanta para arrastrarlo; arrastrar el fondo mueve el
-  lienzo; pellizcar acerca o aleja. El candado fija los meses para que no se muevan sin querer.
+  lienzo; pellizcar o tocar dos veces el fondo acerca o aleja. El candado fija los meses para que no se muevan sin querer.
   Mientras se arrastra, unas **guías automáticas** muestran dónde va a quedar el mes y lo alinean
   con los demás (se pueden apagar en "Ordenar"). Cada mes se puede **agrandar o achicar**:
   levantado, pellizcándolo con otro dedo; con mouse, tirando de su esquina. "Ordenar" trae

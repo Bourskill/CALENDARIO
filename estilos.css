@@ -152,7 +152,7 @@ button { cursor: pointer; }
   .barra-abajo {
     bottom: 0; width: 100%;
     border-radius: 20px 20px 0 0;
-    padding: 4px 6px calc(var(--abajo) + 4px);
+    padding: 4px 6px calc(var(--abajo) + 2px);
   }
   body .tostada { bottom: calc(var(--abajo) + 84px); }
 }

@@ -91,6 +91,27 @@ function actualizarPanel() {
 // Lienzo
 
 const lienzo = $('#lienzo');
+
+// Bordes del sistema (barra de estado, barra de gestos o botones de Android).
+// Si Android ya dejó la app entre las barras, no hay que descontarlas otra vez:
+// eso dejaba un hueco de más arriba y abajo en algunos teléfonos.
+function ajustarBordes() {
+  if (!N.nativo) return;
+  const enUnCampo = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  if (enUnCampo) return; // con el teclado abierto la medida no sirve
+  const vertical = innerHeight >= innerWidth;
+  const tapado = vertical ? screen.height - innerHeight : screen.width - innerWidth;
+  const raiz = document.documentElement.style;
+  if (tapado > 24) {
+    raiz.setProperty('--arriba', '0px');
+    raiz.setProperty('--abajo', '0px');
+  } else {
+    raiz.removeProperty('--arriba');
+    raiz.removeProperty('--abajo');
+  }
+}
+ajustarBordes();
+addEventListener('resize', ajustarBordes);
 const mundo = $('#mundo');
 let anio = new Date().getFullYear();
 let indiceAnio = null;
@@ -150,7 +171,10 @@ function posicionarTodos() { for (let m = 0; m < 12; m++) posicionar(m); }
 
 function aplicarVista() {
   mundo.style.transform = `translate(${vista.x}px, ${vista.y}px) scale(${vista.escala})`;
-  const paso = PASO_PUNTOS * vista.escala;
+  // Los puntos del fondo siguen al zoom, pero nunca quedan más juntos que 16 px
+  // (alejado, una trama tan fina se ve como ruido).
+  let paso = PASO_PUNTOS * vista.escala;
+  while (paso < 16) paso *= 2;
   lienzo.style.setProperty('--paso', `${paso}px`);
   lienzo.style.setProperty('--px', `${vista.x % paso}px`);
   lienzo.style.setProperty('--py', `${vista.y % paso}px`);
@@ -291,6 +315,8 @@ function finPuntero(e) {
   if (gesto.tipo === 'pendiente' && e.type === 'pointerup' && gesto.m != null) {
     // Tocar un mes abre el mes; el día se elige ahí (con el dedo es difícil acertarle a uno chiquito).
     abrirMes(anio, gesto.m);
+  } else if (gesto.tipo === 'pendiente' && e.type === 'pointerup') {
+    dobleToque(e.clientX, e.clientY);
   } else if (gesto.tipo === 'tarjeta' && e.pointerId === gesto.id) {
     soltar();
   } else if (gesto.tipo === 'escalar' && punteros.size === 1) {
@@ -313,6 +339,19 @@ function finPuntero(e) {
     lienzo.classList.remove('arrastrando');
     guardarVista();
   }
+}
+// Doble toque en el fondo: acerca al doble en ese punto; si ya está muy cerca, encuadra todo.
+let ultimoToque = null;
+function dobleToque(x, y) {
+  const ahora = Date.now();
+  if (ultimoToque && ahora - ultimoToque.t < 320 && Math.hypot(x - ultimoToque.x, y - ultimoToque.y) < 40) {
+    ultimoToque = null;
+    if (vista.escala >= 1.2) { encuadrarTodo(); return; }
+    animar(() => zoomEn(x, y, Math.min(1.6, vista.escala * 2)));
+    guardarVista();
+    return;
+  }
+  ultimoToque = { t: ahora, x, y };
 }
 lienzo.addEventListener('pointerup', finPuntero);
 lienzo.addEventListener('pointercancel', finPuntero);
