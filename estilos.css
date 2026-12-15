@@ -421,15 +421,35 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--acento);
   .hoja, #mundo.animando .mes, .tostada { transition: none; }
 }
 
-/* Festivos y fechas especiales */
-.mes-dias .festivo b { color: var(--hoy); font-weight: 700; }
-.mes-dias .especial b { color: var(--acento); font-weight: 600; }
-.mes-grande .celda.festivo .n { color: var(--hoy); font-weight: 700; }
-.mes-grande .celda.especial .n { color: var(--acento); font-weight: 600; }
-.mes-dias .hoy b, .mes-grande .celda.hoy .n { color: #fff; }
+/* Festivos, cumpleaños y fechas especiales: se rellena el cuadro del día */
+:root { --c-festivo: #e5484d; --c-cumple: #d6409f; --c-especial: #2f6fde; }
+.mes-dias span.festivo, .mes-dias span.cumple, .mes-dias span.especial,
+.mes-grande .celda.festivo, .mes-grande .celda.cumple, .mes-grande .celda.especial { border-radius: 8px; }
+.mes-dias span.festivo, .mes-grande .celda.festivo { background: color-mix(in srgb, var(--c-festivo) 22%, transparent); }
+.mes-dias span.cumple, .mes-grande .celda.cumple { background: color-mix(in srgb, var(--c-cumple) 22%, transparent); }
+.mes-dias span.especial, .mes-grande .celda.especial { background: color-mix(in srgb, var(--c-especial) 18%, transparent); }
+.mes-grande .celda.elegida { box-shadow: inset 0 0 0 2px var(--acento); }
 .fechas-dia { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip-fecha {
   display: inline-block; padding: 5px 10px; border-radius: 8px; font-size: 13px; font-weight: 600;
-  background: color-mix(in srgb, var(--acento) 14%, var(--papel)); color: var(--tinta);
+  background: color-mix(in srgb, var(--c-especial) 14%, var(--papel)); color: var(--tinta);
 }
-.chip-fecha.festivo { background: color-mix(in srgb, var(--hoy) 16%, var(--papel)); }
+.chip-fecha.festivo { background: color-mix(in srgb, var(--c-festivo) 16%, var(--papel)); }
+
+/* Mes señalado (primer toque) */
+.mes.senalado { box-shadow: 0 0 0 3px var(--acento), var(--sombra-alta); }
+#abrir-filtros[aria-pressed="true"] { background: var(--acento); color: var(--acento-tinta); }
+
+/* Filtro "Ver" */
+.filtros {
+  position: fixed; z-index: 5; left: 0; right: 0; top: calc(var(--arriba) + 62px);
+  display: flex; gap: 6px; overflow-x: auto; padding: 4px 12px 8px; scrollbar-width: none;
+}
+.filtro {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px;
+  padding: 7px 12px; font-size: 13px; font-weight: 600; background: var(--papel); box-shadow: var(--sombra);
+}
+.filtro i { width: 10px; height: 10px; border-radius: 3px; background: var(--c, var(--tinta-3)); }
+.filtro.festivo { --c: var(--c-festivo); } .filtro.cumple { --c: var(--c-cumple); } .filtro.especial { --c: var(--c-especial); }
+.filtro.evento { --c: #2f6fde; } .filtro.cita { --c: #8e4ec6; } .filtro.tarea { --c: #30a46c; }
+.filtro[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }

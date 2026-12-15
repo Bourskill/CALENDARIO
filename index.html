@@ -28,8 +28,11 @@
     <button class="anio" id="anio" aria-label="Elegir año"></button>
     <button class="boton-icono" id="anio-mas" aria-label="Año siguiente">›</button>
     <span class="espacio"></span>
+    <button class="boton-icono" id="lupa" aria-label="Acercarse al mes" hidden>🔍</button>
+    <button class="boton-icono" id="abrir-filtros" aria-label="Filtrar tipos de días" aria-pressed="false">☷</button>
     <button class="chip" id="ir-hoy">Hoy</button>
   </header>
+  <div class="filtros" id="filtros" hidden></div>
 
   <nav class="barra-abajo" aria-label="Acciones">
     <button class="accion" id="abrir-agenda"><span class="ic" aria-hidden="true">☰</span><span>Agenda</span></button>
@@ -164,6 +167,7 @@
         <label><input type="radio" name="tipo" value="evento" checked><span>Evento</span></label>
         <label><input type="radio" name="tipo" value="cita"><span>Cita</span></label>
         <label><input type="radio" name="tipo" value="tarea"><span>Tarea</span></label>
+        <label><input type="radio" name="tipo" value="cumple"><span>Cumple</span></label>
       </div>
       <label class="fila-ajuste"><span>Todo el día</span><input type="checkbox" name="todoElDia"></label>
       <div class="fila-campos">

@@ -11,7 +11,7 @@ const $$ = s => [...document.querySelectorAll(s)];
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const COLORES = ['#2f6fde', '#e5484d', '#f76b15', '#d99a1e', '#30a46c', '#12a594', '#8e4ec6', '#d6409f', '#7c7a75'];
-const COLOR_TIPO = { evento: COLORES[0], cita: COLORES[6], tarea: COLORES[4] };
+const COLOR_TIPO = { evento: COLORES[0], cita: COLORES[6], tarea: COLORES[4], cumple: COLORES[7] };
 const colorDe = ev => ev.color || COLOR_TIPO[ev.tipo] || COLORES[0];
 const PASO_PUNTOS = 24;
 const W = L.ANCHO_MES, H = L.ALTO_MES;
@@ -30,7 +30,7 @@ function cargar() {
     capas: [...Array(12).keys()],
     escalas: unos(),
     vista: null,
-    ajustes: { inicioSemana: 1, bloqueado: false, guias: true, pais: 'CO', especiales: true, avisoDefecto: 15, pistaVista: false },
+    ajustes: { inicioSemana: 1, bloqueado: false, guias: true, pais: 'CO', especiales: true, ver: {}, avisoDefecto: 15, pistaVista: false },
     ordenes: [],
     avisados: {},
   };
@@ -139,8 +139,22 @@ function fechasEspeciales(a) {
   return fechasCache.get(id);
 }
 const fechasDe = k => fechasEspeciales(+k.slice(0, 4)).get(k) || [];
-const claseFecha = k => { const f = fechasDe(k); return f.some(x => x.tipo === 'festivo') ? 'festivo' : f.length ? 'especial' : ''; };
-const chipsFecha = k => fechasDe(k).map(f => `<span class="chip-fecha ${f.tipo}">${f.tipo === 'festivo' ? '🎉 Festivo · ' : '⭐ '}${esc(f.nombre)}</span>`).join('');
+// Filtro "Ver": qué tipos de días se marcan (todos, salvo los que se apaguen).
+const FILTROS = [
+  ['festivo', 'Festivos'], ['cumple', 'Cumpleaños'], ['especial', 'Especiales'],
+  ['evento', 'Eventos'], ['cita', 'Citas'], ['tarea', 'Tareas'],
+];
+const veo = t => estado.ajustes.ver?.[t] !== false;
+const visibles = lista => lista.filter(e => veo(e.ev.tipo || 'evento'));
+// El cuadro del día se rellena: festivo > cumpleaños > fecha especial.
+function claseFecha(k, lista = []) {
+  const f = fechasDe(k);
+  if (veo('festivo') && f.some(x => x.tipo === 'festivo')) return 'festivo';
+  if (veo('cumple') && lista.some(e => e.ev.tipo === 'cumple')) return 'cumple';
+  if (veo('especial') && f.some(x => x.tipo === 'especial')) return 'especial';
+  return '';
+}
+const chipsFecha = k => fechasDe(k).filter(f => veo(f.tipo)).map(f => `<span class="chip-fecha ${f.tipo}">${f.tipo === 'festivo' ? '🎉 Festivo · ' : '⭐ '}${esc(f.nombre)}</span>`).join('');
 function redibujarFechas() {
   dibujarMeses();
   if (abierta('hoja-mes')) dibujarMesGrande();
@@ -161,11 +175,12 @@ function dibujarMeses() {
     let cuenta = 0;
     const dias = L.celdasMes(anio, m, estado.ajustes.inicioSemana).map(k => {
       if (!k) return '<span></span>';
-      const lista = idx.get(k) || [];
+      const todos = idx.get(k) || [];
+      const lista = visibles(todos);
       cuenta += lista.filter(e => e.primero).length;
-      const colores = [...new Set(lista.map(e => colorDe(e.ev)))].slice(0, 3);
+      const colores = [...new Set(lista.filter(e => e.ev.tipo !== 'cumple').map(e => colorDe(e.ev)))].slice(0, 3);
       const ds = L.diaSemana(k);
-      const clases = [k === hoyK ? 'hoy' : '', ds === 0 || ds === 6 ? 'finde' : '', claseFecha(k)].join(' ').trim();
+      const clases = [k === hoyK ? 'hoy' : '', ds === 0 || ds === 6 ? 'finde' : '', claseFecha(k, todos)].join(' ').trim();
       const puntos = colores.length ? `<span class="puntos">${colores.map(c => `<i style="--c:${c}"></i>`).join('')}</span>` : '';
       return `<span data-d="${k}"${clases ? ` class="${clases}"` : ''}><b>${+k.slice(8)}</b>${puntos}</span>`;
     }).join('');
@@ -176,6 +191,7 @@ function dibujarMeses() {
   }
   mundo.innerHTML = html;
   posicionarTodos();
+  if (typeof senalado === 'number') tarjeta(senalado)?.classList.add('senalado');
   $('#anio').textContent = anio;
 }
 
@@ -336,9 +352,11 @@ function finPuntero(e) {
   clearTimeout(esperaLevantar);
   if (!gesto) return;
   if (gesto.tipo === 'pendiente' && e.type === 'pointerup' && gesto.m != null) {
-    // Tocar un mes abre el mes; el día se elige ahí (con el dedo es difícil acertarle a uno chiquito).
-    abrirMes(anio, gesto.m);
+    // Primer toque: señala el mes (la lupa lo acerca); segundo toque: lo abre.
+    if (senalado === gesto.m) abrirMes(anio, gesto.m);
+    else senalar(gesto.m);
   } else if (gesto.tipo === 'pendiente' && e.type === 'pointerup') {
+    senalar(null);
     dobleToque(e.clientX, e.clientY);
   } else if (gesto.tipo === 'tarjeta' && e.pointerId === gesto.id) {
     soltar();
@@ -363,6 +381,41 @@ function finPuntero(e) {
     guardarVista();
   }
 }
+// Mes señalado y lupa: acercarse a él sin abrirlo, y moverse a otro.
+let senalado = null;
+function senalar(m) {
+  senalado = m;
+  $$('.mes.senalado').forEach(el => el.classList.remove('senalado'));
+  if (m != null) tarjeta(m)?.classList.add('senalado');
+  $('#lupa').hidden = m == null;
+  if (m != null) $('#lupa').setAttribute('aria-label', `Acercarse a ${L.MESES[m]}`);
+}
+$('#lupa').addEventListener('click', () => {
+  if (senalado == null) return;
+  const r = rect(senalado), cerca = Math.min((innerWidth - 40) / r.w, (innerHeight - 220) / r.h, 1.6);
+  const centrado = Math.abs(vista.x + (r.x + r.w / 2) * vista.escala - innerWidth / 2) < 30;
+  // Si ya está cerca y centrado, la lupa vuelve a mostrar todos.
+  if (centrado && vista.escala >= cerca * 0.9) encuadrarTodo();
+  else centrarEnMes(senalado);
+});
+
+// Filtro "Ver"
+function dibujarFiltros() {
+  $('#filtros').innerHTML = FILTROS.map(([t, n]) =>
+    `<button class="filtro ${t}" data-t="${t}" aria-pressed="${veo(t)}"><i></i>${n}</button>`).join('');
+}
+$('#filtros').addEventListener('click', e => {
+  const b = e.target.closest('[data-t]');
+  if (!b) return;
+  estado.ajustes.ver = { ...estado.ajustes.ver, [b.dataset.t]: !veo(b.dataset.t) };
+  guardar(); dibujarFiltros(); redibujarFechas();
+});
+$('#abrir-filtros').addEventListener('click', () => {
+  const f = $('#filtros');
+  f.hidden = !f.hidden;
+  $('#abrir-filtros').setAttribute('aria-pressed', !f.hidden);
+});
+
 // Doble toque en el fondo: acerca al doble en ese punto; si ya está muy cerca, encuadra todo.
 let ultimoToque = null;
 function dobleToque(x, y) {
@@ -593,14 +646,15 @@ function dibujarMesGrande() {
   const hoyK = L.hoy();
   const html = celdas.map((k, i) => {
     if (!k) return '<span class="celda vacia"></span>';
-    const lista = idx.get(k) || [];
+    const todos = idx.get(k) || [];
+    const lista = visibles(todos).filter(e => e.ev.tipo !== 'cumple');
     const ds = L.diaSemana(k);
     const col = i % 7;
     const marcas = lista.slice(0, 3).map(e => {
       const c = [!e.primero && col > 0 ? 'sigue' : '', !e.ultimo && col < 6 ? 'continua' : ''].join(' ').trim();
       return `<i style="--c:${colorDe(e.ev)}"${c ? ` class="${c}"` : ''}></i>`;
     }).join('') + (lista.length > 3 ? `<small>+${lista.length - 3}</small>` : '');
-    const clases = ['celda', k === hoyK ? 'hoy' : '', k === mesVista.dia ? 'elegida' : '', ds === 0 || ds === 6 ? 'finde' : '', claseFecha(k)].filter(Boolean).join(' ');
+    const clases = ['celda', k === hoyK ? 'hoy' : '', k === mesVista.dia ? 'elegida' : '', ds === 0 || ds === 6 ? 'finde' : '', claseFecha(k, todos)].filter(Boolean).join(' ');
     return `<button class="${clases}" data-d="${k}" aria-label="${L.textoFechaLarga(k)}${lista.length ? `, ${lista.length} eventos` : ''}"><span class="n">${+k.slice(8)}</span><span class="marcas">${marcas}</span></button>`;
   }).join('');
   $('#mes-grande').innerHTML = `<div class="sem">${iniciales().map(d => `<span>${d}</span>`).join('')}</div><div class="dias">${html}</div>`;
@@ -736,7 +790,7 @@ $('#dia-todo').addEventListener('click', e => { const el = e.target.closest('[da
   });
 }
 
-const ICONO_TIPO = { cita: '👤 ', tarea: '' };
+const ICONO_TIPO = { cita: '👤 ', tarea: '', cumple: '🎂 ' };
 
 function itemHtml({ ev, ocurrencia, primero, ultimo }, dia) {
   const hecho = ev.tipo === 'tarea' && (ev.hechos || []).includes(ocurrencia);
@@ -845,6 +899,11 @@ function actualizarEditor() {
 }
 
 form.addEventListener('change', e => {
+  // Un cumpleaños es de todo el día y se repite cada año.
+  if (e.target.name === 'tipo' && e.target.value === 'cumple' && !editando?.ev) {
+    form.todoElDia.checked = true;
+    form.frec.value = 'anual';
+  }
   if (e.target.name === 'fecha' && (!form.hasta.value || form.hasta.value < form.fecha.value)) form.hasta.value = form.fecha.value;
   if (e.target.name === 'hasta' && form.hasta.value && form.hasta.value < form.fecha.value) form.hasta.value = form.fecha.value;
   if (e.target.name === 'horaInicio' && form.hasta.value === form.fecha.value && form.horaFin.value <= form.horaInicio.value) {
@@ -1328,6 +1387,7 @@ $('#borrar-todo').addEventListener('click', async () => {
 // ---------------------------------------------------------------------------
 // Arranque
 
+dibujarFiltros();
 dibujarMeses();
 dibujarCandado();
 if (estado.vista) aplicarVista(); else encuadrarTodo(false);
