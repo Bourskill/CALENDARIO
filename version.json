@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "1.9",
+  "versionCode": 11,
+  "versionName": "2.0",
   "apk": "https://github.com/Bourskill/CALENDARIO/raw/main/apk/CalendarioSpace.apk",
-  "novedades": "Atajos: desliza un evento para borrarlo (con Deshacer) o marcar una tarea, mantén apretado un día para crear algo ahí y mantén el + para elegir qué crear."
+  "novedades": "Todos los textos ahora hablan de tú. Incluye los atajos: desliza para borrar o marcar, mantén apretado un día o el + para crear rápido."
 }

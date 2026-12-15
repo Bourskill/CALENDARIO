@@ -586,8 +586,8 @@ function mostrarPista() {
   const el = $('#pista');
   if (estado.ajustes.pistaVista || estado.ajustes.bloqueado) { el.hidden = true; return; }
   el.textContent = matchMedia('(hover: hover) and (pointer: fine)').matches
-    ? 'Arrastrá un mes para ordenarlo a tu manera; tirá de su esquina para cambiarle el tamaño'
-    : 'Mantené apretado un mes y arrastralo para ordenarlo; pellizcalo con otro dedo para cambiarle el tamaño';
+    ? 'Arrastra un mes para ordenarlo a tu manera; tira de su esquina para cambiarle el tamaño'
+    : 'Mantén apretado un mes y arrastralo para ordenarlo; pellizcalo con otro dedo para cambiarle el tamaño';
   el.hidden = false;
 }
 
@@ -712,8 +712,8 @@ function dibujarDia(lista) {
   $('#dia-titulo').textContent = (k === hoyK ? 'Hoy, ' : k === L.sumarDias(hoyK, 1) ? 'Mañana, ' : '') + L.textoFechaLarga(k);
   const fechas = chipsFecha(k);
   $('#dia-lista').innerHTML = (fechas ? `<li class="fechas-dia">${fechas}</li>` : '')
-    + (lista.length ? lista.map(e => itemHtml(e, k)).join('') + '<li class="ayuda-gestos">Deslizá ← para borrar · → para marcar una tarea</li>'
-      : '<li class="vacio">Nada programado. Mantené apretado un día para agregar algo ahí.</li>');
+    + (lista.length ? lista.map(e => itemHtml(e, k)).join('') + '<li class="ayuda-gestos">Desliza ← para borrar · → para marcar una tarea</li>'
+      : '<li class="vacio">Nada programado. Mantén apretado un día para agregar algo ahí.</li>');
 }
 
 // Mantener apretado un día del mes: crea algo directo en esa fecha.
@@ -1044,7 +1044,7 @@ $('#guardar').addEventListener('click', guardarEditor);
 
 function guardarEditor() {
   const titulo = form.titulo.value.trim();
-  if (!titulo) { form.titulo.focus(); tostada('Poné un título'); return; }
+  if (!titulo) { form.titulo.focus(); tostada('Pon un título'); return; }
   if (!form.fecha.value) { tostada('Falta la fecha'); return; }
   const frec = form.frec.value;
   const aviso = +form.aviso.value;
@@ -1085,7 +1085,7 @@ $('#eliminar').addEventListener('click', async () => {
   const repite = ev.repetir?.frec && ev.repetir.frec !== 'no';
   const r = await preguntar({
     titulo: `¿Eliminar “${ev.titulo}”?`,
-    texto: repite ? 'Se repite. ¿Qué querés borrar?' : '',
+    texto: repite ? 'Se repite. ¿Qué quieres borrar?' : '',
     opciones: [
       ...(repite && ocurrencia ? [{ texto: `Sólo el ${L.textoFechaCorta(ocurrencia)}`, valor: 'uno' }] : []),
       { texto: repite ? 'Toda la serie' : 'Eliminar', valor: 'todo', clase: 'peligro' },
@@ -1171,7 +1171,7 @@ function dibujarOrdenar() {
     `<button class="modelo" data-k="${k}">${miniatura(d.posiciones())}<span>${d.nombre}</span></button>`).join('');
   $('#mis-ordenes').innerHTML = estado.ordenes.length
     ? estado.ordenes.map((o, i) => `<div class="orden-guardado"><span>${esc(o.nombre)}</span><button class="chip fuerte" data-usar="${i}">Usar</button><button class="chip" data-borrar="${i}" aria-label="Borrar">✕</button></div>`).join('')
-    : '<p class="ayuda">Todavía no guardaste ninguno. Acomodá los meses y guardalo para volver a él cuando quieras.</p>';
+    : '<p class="ayuda">Todavía no guardaste ninguno. Acomoda los meses y guardalo para volver a él cuando quieras.</p>';
   $('#guias-activas').checked = estado.ajustes.guias;
   dibujarTamanoTodos();
 }
@@ -1218,7 +1218,7 @@ $('#guardar-orden').addEventListener('click', async () => {
 });
 $('#guias-activas').addEventListener('change', e => {
   estado.ajustes.guias = e.target.checked; guardar();
-  tostada(e.target.checked ? 'Guías activadas' : 'Guías desactivadas: los meses quedan donde los soltás');
+  tostada(e.target.checked ? 'Guías activadas' : 'Guías desactivadas: los meses quedan donde los sueltas');
 });
 
 // Todos a la vez: agranda o achica cada mes y también las distancias entre
@@ -1264,12 +1264,12 @@ function dibujarCandado() {
   b.setAttribute('aria-pressed', fijo);
   b.querySelector('.ic').textContent = fijo ? '🔒' : '🔓';
   b.querySelector('span:last-child').textContent = fijo ? 'Fijos' : 'Sueltos';
-  b.setAttribute('aria-label', fijo ? 'Meses fijos: tocá para soltarlos' : 'Meses sueltos: tocá para fijarlos');
+  b.setAttribute('aria-label', fijo ? 'Meses fijos: toca para soltarlos' : 'Meses sueltos: toca para fijarlos');
 }
 $('#candado').addEventListener('click', () => {
   estado.ajustes.bloqueado = !estado.ajustes.bloqueado;
   guardar(); dibujarCandado(); mostrarPista();
-  tostada(estado.ajustes.bloqueado ? 'Meses fijos: ya no se mueven' : 'Meses sueltos: mantené apretado uno para moverlo');
+  tostada(estado.ajustes.bloqueado ? 'Meses fijos: ya no se mueven' : 'Meses sueltos: mantén apretado uno para moverlo');
 });
 
 // ---------------------------------------------------------------------------
@@ -1301,7 +1301,7 @@ $('#nuevo').addEventListener('click', () => {
 $('#nuevo').addEventListener('pointerdown', () => {
   presionMas = { t: setTimeout(async () => {
     presionMas.hecho = true; navigator.vibrate?.(15);
-    const tipo = await preguntar({ titulo: '¿Qué querés agregar?', opciones: [
+    const tipo = await preguntar({ titulo: '¿Qué quieres agregar?', opciones: [
       { texto: '📌 Evento', valor: 'evento' }, { texto: '👤 Cita', valor: 'cita' },
       { texto: '✅ Tarea', valor: 'tarea' }, { texto: '🎂 Cumpleaños', valor: 'cumple' }, { texto: 'Cancelar' },
     ] });
@@ -1399,7 +1399,7 @@ $('#probar-aviso').addEventListener('click', async () => {
     if (await N.permisoAvisos() !== 'granted') await pedirPermisoAvisos();
     if (await N.permisoAvisos() !== 'granted') return;
     await N.avisoDePrueba('Aviso de prueba', 'Así te van a llegar los recordatorios', 5000);
-    tostada('En 5 segundos llega un aviso de prueba (podés cerrar la app)');
+    tostada('En 5 segundos llega un aviso de prueba (puedes cerrar la app)');
     return;
   }
   if ('Notification' in window && Notification.permission === 'default') await pedirPermisoAvisos();
@@ -1432,7 +1432,7 @@ function dibujarAjustes() {
   $('#panel-rapido').hidden = !N.nativo;
   if (N.nativo) $('#ayuda-avisos').textContent = 'Los avisos los programa Android: suenan aunque la app esté cerrada o el teléfono se haya reiniciado.';
   $('#ayuda-instalar').textContent = N.nativo ? '' : standalone ? 'La app está instalada en este teléfono.'
-    : ios ? 'Para instalarla en el iPhone: tocá Compartir y después “Agregar a inicio”. Los avisos en iPhone sólo funcionan con la app instalada.'
+    : ios ? 'Para instalarla en el iPhone: toca Compartir y después “Agregar a inicio”. Los avisos en iPhone sólo funcionan con la app instalada.'
       : instalador ? '' : 'Para instalarla: en el menú del navegador, “Instalar app” o “Agregar a la pantalla principal”.';
 }
 $('#agregar-mosaico').addEventListener('click', async () => {
@@ -1441,7 +1441,7 @@ $('#agregar-mosaico').addEventListener('click', async () => {
   tostada({
     'agregado': 'Listo: ya está en tu panel de control',
     'ya-estaba': 'Ya está en tu panel de control',
-    'no-agregado': 'No se agregó. Podés agregarlo desde el lápiz del panel',
+    'no-agregado': 'No se agregó. Puedes agregarlo desde el lápiz del panel',
   }[r] || 'Agregalo desde el lápiz (editar) del panel de control');
 });
 $('#abrir-ajustes').addEventListener('click', () => { dibujarAjustes(); abrirHoja('hoja-ajustes'); });
@@ -1579,7 +1579,7 @@ async function revisarActualizacion() {
   if (r === 'omitir') { estado.ajustes.omitirVersion = nueva.versionCode; guardar(); return; }
   if (r !== 'si') return;
   const res = await N.descargarActualizacion(nueva.apk).catch(() => 'error');
-  if (res === 'permiso') tostada('Permití “instalar apps desconocidas” y tocá Actualizar otra vez');
+  if (res === 'permiso') tostada('Permite “instalar apps desconocidas” y toca Actualizar otra vez');
   else if (res === 'descargando') tostada('Descargando… se abrirá el instalador al terminar');
   else tostada('No se pudo descargar la actualización');
 }
