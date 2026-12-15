@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "1.8",
+  "versionCode": 10,
+  "versionName": "1.9",
   "apk": "https://github.com/Bourskill/CALENDARIO/raw/main/apk/CalendarioSpace.apk",
-  "novedades": "Botones importantes abajo, al alcance del pulgar. Filtro en lista con Todo/Nada, iconos y tarjeta de Hoy con cuentas regresivas."
+  "novedades": "Atajos: desliza un evento para borrarlo (con Deshacer) o marcar una tarea, mantén apretado un día para crear algo ahí y mantén el + para elegir qué crear."
 }

@@ -553,3 +553,14 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--acento);
 @media (min-width: 600px) { .filtros { left: 50%; translate: -50% 0; } }
 .accion.con-filtro .ic { color: var(--hoy); }
 #abrir-filtros.con-filtro::after { top: 2px; right: 16px; }
+
+/* ---------- Atajos ---------- */
+.tostada.visible { pointer-events: auto; display: flex; align-items: center; gap: 12px; }
+.tostada-accion { border: 0; background: transparent; color: var(--acento); font-weight: 700; padding: 2px 4px; }
+@media (prefers-color-scheme: light) { .tostada-accion { color: #8fb3ff; } }
+.item { touch-action: pan-y; position: relative; transition: translate .2s; }
+.item.deslizando { transition: none; }
+.item.deslizando[data-lado="borrar"] { box-shadow: 18px 0 0 -6px var(--peligro), var(--sombra); }
+.item.deslizando[data-lado="hecho"] { box-shadow: -18px 0 0 -6px #30a46c, var(--sombra); }
+.mes-grande .celda { -webkit-touch-callout: none; }
+.ayuda-gestos { margin: 10px 4px 0; font-size: 12px; color: var(--tinta-3); text-align: center; }

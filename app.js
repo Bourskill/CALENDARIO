@@ -646,12 +646,19 @@ function cerrarDialogo(valor) {
 }
 $('#velo').addEventListener('click', () => cerrarDialogo(null));
 
-function tostada(texto) {
+// Mensaje corto abajo; con `accion` muestra un botón (por ejemplo "Deshacer").
+function tostada(texto, accion = null) {
   const t = $('#tostada');
   t.textContent = texto;
+  if (accion) {
+    const b = document.createElement('button');
+    b.className = 'tostada-accion'; b.textContent = accion.texto;
+    b.onclick = () => { t.classList.remove('visible'); accion.hacer(); };
+    t.append(b);
+  }
   t.classList.add('visible');
   clearTimeout(tostada.t);
-  tostada.t = setTimeout(() => t.classList.remove('visible'), 2600);
+  tostada.t = setTimeout(() => t.classList.remove('visible'), accion ? 5000 : 2600);
 }
 
 // ---------------------------------------------------------------------------
@@ -705,12 +712,29 @@ function dibujarDia(lista) {
   $('#dia-titulo').textContent = (k === hoyK ? 'Hoy, ' : k === L.sumarDias(hoyK, 1) ? 'Mañana, ' : '') + L.textoFechaLarga(k);
   const fechas = chipsFecha(k);
   $('#dia-lista').innerHTML = (fechas ? `<li class="fechas-dia">${fechas}</li>` : '')
-    + (lista.length ? lista.map(e => itemHtml(e, k)).join('') : '<li class="vacio">Nada programado.</li>');
+    + (lista.length ? lista.map(e => itemHtml(e, k)).join('') + '<li class="ayuda-gestos">Deslizá ← para borrar · → para marcar una tarea</li>'
+      : '<li class="vacio">Nada programado. Mantené apretado un día para agregar algo ahí.</li>');
 }
 
+// Mantener apretado un día del mes: crea algo directo en esa fecha.
+let presionDia = null;
+$('#mes-grande').addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-d]');
+  if (!b) return;
+  const x = e.clientX, y = e.clientY;
+  presionDia = { x, y, t: setTimeout(() => { presionDia.hecho = true; navigator.vibrate?.(15); abrirEditor(null, b.dataset.d); }, 480) };
+});
+const soltarDia = e => { if (presionDia && !presionDia.hecho) clearTimeout(presionDia.t); };
+$('#mes-grande').addEventListener('pointerup', soltarDia);
+$('#mes-grande').addEventListener('pointercancel', soltarDia);
+$('#mes-grande').addEventListener('pointermove', e => {
+  if (presionDia && !presionDia.hecho && Math.hypot(e.clientX - presionDia.x, e.clientY - presionDia.y) > 10) clearTimeout(presionDia.t);
+});
+$('#mes-grande').addEventListener('contextmenu', e => e.preventDefault());
 $('#mes-grande').addEventListener('click', e => {
   const b = e.target.closest('[data-d]');
   if (!b) return;
+  if (presionDia?.hecho) { presionDia = null; return; }
   mesVista.dia = b.dataset.d;
   dibujarMesGrande();
   abrirDia(b.dataset.d);
@@ -868,6 +892,56 @@ function alTocarItem(e) {
   }
   abrirEditor(ev, null, li.dataset.oc);
 }
+// Deslizar un elemento: a la izquierda lo borra (con "Deshacer"); a la derecha marca la tarea.
+function deslizarItems(lista) {
+  let g = null;
+  lista.addEventListener('pointerdown', e => {
+    const li = e.target.closest('.item');
+    if (li && e.button === 0) g = { li, x: e.clientX, y: e.clientY, dx: 0, activo: false };
+  });
+  lista.addEventListener('pointermove', e => {
+    if (!g) return;
+    g.dx = e.clientX - g.x;
+    if (!g.activo) {
+      if (Math.abs(e.clientY - g.y) > 12) { g = null; return; }
+      if (Math.abs(g.dx) < 14) return;
+      g.activo = true; g.li.classList.add('deslizando');
+    }
+    g.li.style.translate = `${g.dx}px 0`;
+    g.li.dataset.lado = g.dx < 0 ? 'borrar' : 'hecho';
+  });
+  const fin = () => {
+    if (!g) return;
+    const { li, dx, activo } = g; g = null;
+    if (!activo) return;
+    li.classList.remove('deslizando'); li.style.translate = '';
+    const ev = estado.eventos.find(x => x.id === li.dataset.id);
+    // Evita que el "click" posterior abra el editor.
+    lista.addEventListener('click', ev2 => ev2.stopImmediatePropagation(), { capture: true, once: true });
+    if (!ev || Math.abs(dx) < 90) return;
+    if (dx < 0) borrarRapido(ev, li.dataset.oc);
+    else if (ev.tipo === 'tarea') {
+      ev.hechos = ev.hechos || [];
+      const i = ev.hechos.indexOf(li.dataset.oc);
+      i >= 0 ? ev.hechos.splice(i, 1) : ev.hechos.push(li.dataset.oc);
+      cambio(); tostada(i >= 0 ? 'Tarea pendiente' : 'Tarea hecha ✓');
+    } else abrirEditor(ev, null, li.dataset.oc);
+  };
+  lista.addEventListener('pointerup', fin);
+  lista.addEventListener('pointercancel', fin);
+}
+function borrarRapido(ev, ocurrencia) {
+  const antes = estado.eventos.slice(), excAntes = ev.excepciones;
+  const repite = ev.repetir?.frec && ev.repetir.frec !== 'no';
+  if (repite && ocurrencia) ev.excepciones = [...(ev.excepciones || []), ocurrencia];
+  else estado.eventos = estado.eventos.filter(x => x !== ev);
+  cambio();
+  tostada(repite ? 'Se quitó este día de la serie' : 'Eliminado', {
+    texto: 'Deshacer', hacer: () => { estado.eventos = antes; ev.excepciones = excAntes; cambio(); },
+  });
+}
+deslizarItems($('#dia-lista'));
+deslizarItems($('#agenda-lista'));
 $('#dia-lista').addEventListener('click', alTocarItem);
 $('#agenda-lista').addEventListener('click', alTocarItem);
 
@@ -1217,7 +1291,28 @@ $('#ir-hoy').addEventListener('click', () => {
   if (anio !== d.getFullYear()) cambiarAnio(d.getFullYear());
   centrarEnMes(d.getMonth());
 });
-$('#nuevo').addEventListener('click', () => abrirEditor(null, abierta('hoja-dia') ? diaVista : abierta('hoja-mes') ? mesVista.dia : L.hoy()));
+const fechaNueva = () => abierta('hoja-dia') ? diaVista : abierta('hoja-mes') ? mesVista.dia : L.hoy();
+let presionMas = null;
+$('#nuevo').addEventListener('click', () => {
+  if (presionMas?.hecho) { presionMas = null; return; }
+  abrirEditor(null, fechaNueva());
+});
+// Mantener apretado "+": elegir directo qué crear.
+$('#nuevo').addEventListener('pointerdown', () => {
+  presionMas = { t: setTimeout(async () => {
+    presionMas.hecho = true; navigator.vibrate?.(15);
+    const tipo = await preguntar({ titulo: '¿Qué querés agregar?', opciones: [
+      { texto: '📌 Evento', valor: 'evento' }, { texto: '👤 Cita', valor: 'cita' },
+      { texto: '✅ Tarea', valor: 'tarea' }, { texto: '🎂 Cumpleaños', valor: 'cumple' }, { texto: 'Cancelar' },
+    ] });
+    if (!tipo) return;
+    abrirEditor(null, fechaNueva());
+    const r = form.querySelector(`input[name="tipo"][value="${tipo}"]`);
+    if (r) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }
+  }, 480) };
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('#nuevo').addEventListener(t, () => { if (presionMas && !presionMas.hecho) clearTimeout(presionMas.t); }));
+$('#nuevo').addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------------------------------------------------------------------------
 // Avisos (notificaciones)
