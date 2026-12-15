@@ -25,6 +25,10 @@ teléfono.
 - **Repeticiones**: diaria, de lunes a viernes, semanal (eligiendo días), mensual y anual, cada
   N, con fecha de fin y borrando un solo día de la serie.
 - **Avisos**: notificaciones desde "a la hora" hasta "1 semana antes".
+- **Festivos y fechas especiales**: los 18 festivos de Colombia (Ley Emiliani y Semana Santa,
+  calculados sin internet) en rojo, y fechas como San Valentín, Día de la Madre, Amor y Amistad o
+  Halloween en azul. En Ajustes se cambia el país: los festivos de los demás países vienen de la
+  API pública [Nager.Date](https://date.nager.at) y quedan guardados (`festivos.js`).
 - **Agenda** de los próximos meses con buscador.
 - **Importar y exportar .ics** (Google Calendar, iPhone, Outlook) y copia de seguridad en JSON.
 - Funciona sin conexión y respeta el modo oscuro del teléfono. En la compu los menús se abren

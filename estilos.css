@@ -420,3 +420,16 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--acento);
 @media (prefers-reduced-motion: reduce) {
   .hoja, #mundo.animando .mes, .tostada { transition: none; }
 }
+
+/* Festivos y fechas especiales */
+.mes-dias .festivo b { color: var(--hoy); font-weight: 700; }
+.mes-dias .especial b { color: var(--acento); font-weight: 600; }
+.mes-grande .celda.festivo .n { color: var(--hoy); font-weight: 700; }
+.mes-grande .celda.especial .n { color: var(--acento); font-weight: 600; }
+.mes-dias .hoy b, .mes-grande .celda.hoy .n { color: #fff; }
+.fechas-dia { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-fecha {
+  display: inline-block; padding: 5px 10px; border-radius: 8px; font-size: 13px; font-weight: 600;
+  background: color-mix(in srgb, var(--acento) 14%, var(--papel)); color: var(--tinta);
+}
+.chip-fecha.festivo { background: color-mix(in srgb, var(--hoy) 16%, var(--papel)); }

@@ -4,6 +4,7 @@
 import * as L from './logica.js';
 import { exportarIcs, importarIcs } from './ics.js';
 import * as N from './nativo.js';
+import * as F from './festivos.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -29,7 +30,7 @@ function cargar() {
     capas: [...Array(12).keys()],
     escalas: unos(),
     vista: null,
-    ajustes: { inicioSemana: 1, bloqueado: false, guias: true, avisoDefecto: 15, pistaVista: false },
+    ajustes: { inicioSemana: 1, bloqueado: false, guias: true, pais: 'CO', especiales: true, avisoDefecto: 15, pistaVista: false },
     ordenes: [],
     avisados: {},
   };
@@ -124,6 +125,28 @@ function indiceDelAnio() {
 
 const tono = m => (205 + m * 30) % 360;
 
+// Festivos del país elegido y fechas especiales (San Valentín, Día de la Madre…).
+const fechasCache = new Map();
+function fechasEspeciales(a) {
+  const { pais, especiales } = estado.ajustes;
+  const id = `${a}-${pais}-${especiales}`;
+  if (!fechasCache.has(id)) {
+    if (F.festivosGuardados(pais, a) === null) {
+      F.bajarFestivos(pais, a).then(nuevo => { if (nuevo) { fechasCache.clear(); redibujarFechas(); } });
+    }
+    fechasCache.set(id, F.fechasDelAnio(a, pais, especiales));
+  }
+  return fechasCache.get(id);
+}
+const fechasDe = k => fechasEspeciales(+k.slice(0, 4)).get(k) || [];
+const claseFecha = k => { const f = fechasDe(k); return f.some(x => x.tipo === 'festivo') ? 'festivo' : f.length ? 'especial' : ''; };
+const chipsFecha = k => fechasDe(k).map(f => `<span class="chip-fecha ${f.tipo}">${f.tipo === 'festivo' ? '🎉 Festivo · ' : '⭐ '}${esc(f.nombre)}</span>`).join('');
+function redibujarFechas() {
+  dibujarMeses();
+  if (abierta('hoja-mes')) dibujarMesGrande();
+  if (abierta('hoja-dia')) dibujarDiaHoras();
+}
+
 function iniciales() {
   const ini = estado.ajustes.inicioSemana;
   return Array.from({ length: 7 }, (_, i) => L.DIAS_INICIAL[(i + ini) % 7]);
@@ -142,7 +165,7 @@ function dibujarMeses() {
       cuenta += lista.filter(e => e.primero).length;
       const colores = [...new Set(lista.map(e => colorDe(e.ev)))].slice(0, 3);
       const ds = L.diaSemana(k);
-      const clases = [k === hoyK ? 'hoy' : '', ds === 0 || ds === 6 ? 'finde' : ''].join(' ').trim();
+      const clases = [k === hoyK ? 'hoy' : '', ds === 0 || ds === 6 ? 'finde' : '', claseFecha(k)].join(' ').trim();
       const puntos = colores.length ? `<span class="puntos">${colores.map(c => `<i style="--c:${c}"></i>`).join('')}</span>` : '';
       return `<span data-d="${k}"${clases ? ` class="${clases}"` : ''}><b>${+k.slice(8)}</b>${puntos}</span>`;
     }).join('');
@@ -577,7 +600,7 @@ function dibujarMesGrande() {
       const c = [!e.primero && col > 0 ? 'sigue' : '', !e.ultimo && col < 6 ? 'continua' : ''].join(' ').trim();
       return `<i style="--c:${colorDe(e.ev)}"${c ? ` class="${c}"` : ''}></i>`;
     }).join('') + (lista.length > 3 ? `<small>+${lista.length - 3}</small>` : '');
-    const clases = ['celda', k === hoyK ? 'hoy' : '', k === mesVista.dia ? 'elegida' : '', ds === 0 || ds === 6 ? 'finde' : ''].filter(Boolean).join(' ');
+    const clases = ['celda', k === hoyK ? 'hoy' : '', k === mesVista.dia ? 'elegida' : '', ds === 0 || ds === 6 ? 'finde' : '', claseFecha(k)].filter(Boolean).join(' ');
     return `<button class="${clases}" data-d="${k}" aria-label="${L.textoFechaLarga(k)}${lista.length ? `, ${lista.length} eventos` : ''}"><span class="n">${+k.slice(8)}</span><span class="marcas">${marcas}</span></button>`;
   }).join('');
   $('#mes-grande').innerHTML = `<div class="sem">${iniciales().map(d => `<span>${d}</span>`).join('')}</div><div class="dias">${html}</div>`;
@@ -588,7 +611,9 @@ function dibujarDia(lista) {
   const k = mesVista.dia;
   const hoyK = L.hoy();
   $('#dia-titulo').textContent = (k === hoyK ? 'Hoy, ' : k === L.sumarDias(hoyK, 1) ? 'Mañana, ' : '') + L.textoFechaLarga(k);
-  $('#dia-lista').innerHTML = lista.length ? lista.map(e => itemHtml(e, k)).join('') : '<li class="vacio">Nada programado.</li>';
+  const fechas = chipsFecha(k);
+  $('#dia-lista').innerHTML = (fechas ? `<li class="fechas-dia">${fechas}</li>` : '')
+    + (lista.length ? lista.map(e => itemHtml(e, k)).join('') : '<li class="vacio">Nada programado.</li>');
 }
 
 $('#mes-grande').addEventListener('click', e => {
@@ -642,11 +667,11 @@ function dibujarDiaHoras(desplazar = false) {
   $('#dia-h-titulo').innerHTML = `<small>${rel}${L.DIAS[d.getDay()]}</small>${d.getDate()} de ${L.MESES[d.getMonth()].toLowerCase()}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}`;
 
   const { todoElDia, conHora } = L.horarioDelDia(L.indice(estado.eventos, k, k).get(k) || []);
-  $('#dia-todo').innerHTML = todoElDia.map(({ ev, ocurrencia }) => {
+  $('#dia-todo').innerHTML = chipsFecha(k) + todoElDia.map(({ ev, ocurrencia }) => {
     const hecho = ev.tipo === 'tarea' && (ev.hechos || []).includes(ocurrencia);
     return `<button class="chip-dia${hecho ? ' hecho' : ''}" data-id="${ev.id}" data-oc="${ocurrencia}" style="--c:${colorDe(ev)}">${ev.tipo === 'tarea' ? `<span class="tilde-mini">${hecho ? '✓' : ''}</span>` : ''}${ICONO_TIPO[ev.tipo] || ''}${esc(ev.titulo)}</button>`;
   }).join('');
-  $('#dia-todo').hidden = !todoElDia.length;
+  $('#dia-todo').hidden = !todoElDia.length && !fechasDe(k).length;
 
   const filas = Array.from({ length: 24 }, (_, h) => `<div class="hora-fila"><span>${dosDig(h)}:00</span></div>`).join('');
   const bloques = conHora.map(({ ev, ocurrencia, ini, fin, col, cols }) => {
@@ -1179,6 +1204,14 @@ function dibujarAjustes() {
   dibujarEstadoAvisos();
   $('#aviso-defecto').value = estado.ajustes.avisoDefecto ?? -1;
   $('#inicio-semana').value = estado.ajustes.inicioSemana;
+  $('#especiales').checked = estado.ajustes.especiales;
+  const sel = $('#pais');
+  if (!sel.options.length) sel.innerHTML = `<option value="CO">Colombia</option>`;
+  sel.value = estado.ajustes.pais || '';
+  F.paises().then(lista => {
+    sel.innerHTML = '<option value="">Ninguno</option>' + lista.map(p => `<option value="${p.codigo}">${esc(p.nombre)}</option>`).join('');
+    sel.value = estado.ajustes.pais || '';
+  });
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   $('#panel-rapido').hidden = !N.nativo;
@@ -1198,6 +1231,16 @@ $('#agregar-mosaico').addEventListener('click', async () => {
 });
 $('#abrir-ajustes').addEventListener('click', () => { dibujarAjustes(); abrirHoja('hoja-ajustes'); });
 $('#aviso-defecto').addEventListener('change', e => { estado.ajustes.avisoDefecto = +e.target.value; guardar(); });
+$('#pais').addEventListener('change', async e => {
+  estado.ajustes.pais = e.target.value;
+  guardar(); fechasCache.clear(); redibujarFechas();
+  const pais = e.target.value;
+  if (pais && pais !== 'CO' && F.festivosGuardados(pais, anio) === null) {
+    tostada('Bajando festivos…');
+    if (!(await F.bajarFestivos(pais, anio))) tostada('No se pudieron bajar los festivos (¿sin internet?)');
+  }
+});
+$('#especiales').addEventListener('change', e => { estado.ajustes.especiales = e.target.checked; guardar(); fechasCache.clear(); redibujarFechas(); });
 $('#inicio-semana').addEventListener('change', e => { estado.ajustes.inicioSemana = +e.target.value; guardar(); dibujarMeses(); });
 
 let instalador = null;

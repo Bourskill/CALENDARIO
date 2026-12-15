@@ -157,3 +157,18 @@ test('guías: la separación sólo cuenta entre meses enfrentados', () => {
   assert.deepEqual([r.x, r.y], [W + L.SEP, 0]);
   assert.ok(!r.guias.some(g => g.eje === 'y' && g.tipo === 'separacion'));
 });
+
+test('festivos de Colombia 2026 (Ley Emiliani y Pascua)', async () => {
+  const F = await import('../festivos.js');
+  assert.deepEqual(F.pascua(2026), [3, 5]);
+  assert.deepEqual(F.festivosColombia(2026).map(f => f.fecha), [
+    '2026-01-01', '2026-01-12', '2026-03-23', '2026-04-02', '2026-04-03', '2026-05-01', '2026-05-18',
+    '2026-06-08', '2026-06-15', '2026-06-29', '2026-07-20', '2026-08-07', '2026-08-17', '2026-10-12',
+    '2026-11-02', '2026-11-16', '2026-12-08', '2026-12-25',
+  ]);
+  const esp = Object.fromEntries(F.especiales(2026, 'CO').map(f => [f.nombre, f.fecha]));
+  assert.equal(esp['San Valentín ❤️'], '2026-02-14');
+  assert.equal(esp['Día de la Madre'], '2026-05-10');
+  assert.equal(esp['Amor y Amistad 💛'], '2026-09-19');
+  assert.equal(esp['Día del Niño'], '2026-04-25');
+});
