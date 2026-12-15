@@ -440,16 +440,90 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--acento);
 .mes.senalado { box-shadow: 0 0 0 3px var(--acento), var(--sombra-alta); }
 #abrir-filtros[aria-pressed="true"] { background: var(--acento); color: var(--acento-tinta); }
 
-/* Filtro "Ver" */
+/* Filtro "Ver": lista desplegable */
 .filtros {
-  position: fixed; z-index: 5; left: 0; right: 0; top: calc(var(--arriba) + 62px);
-  display: flex; gap: 6px; overflow-x: auto; padding: 4px 12px 8px; scrollbar-width: none;
+  position: fixed; z-index: 6; right: 12px; top: calc(var(--arriba) + 60px);
+  width: min(320px, calc(100% - 24px)); max-height: calc(100% - var(--arriba) - 150px); overflow-y: auto;
+  padding: 10px; border-radius: 20px; background: var(--papel); box-shadow: var(--sombra-alta);
+  animation: aparecer .16s ease-out; transform-origin: top right;
 }
-.filtro {
-  flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px;
-  padding: 7px 12px; font-size: 13px; font-weight: 600; background: var(--papel); box-shadow: var(--sombra);
-}
-.filtro i { width: 10px; height: 10px; border-radius: 3px; background: var(--c, var(--tinta-3)); }
+@keyframes aparecer { from { opacity: 0; scale: .94; } }
+.filtros-cab { display: flex; align-items: center; gap: 6px; padding: 2px 4px 6px; }
+.filtros-cab b { font-size: 16px; }
+.filtros-cab .chip { padding: 6px 12px; font-size: 13px; box-shadow: none; background: var(--papel-2); }
+.filtros-cab .chip:disabled { opacity: .4; cursor: default; }
+.filtros-grupo { margin: 8px 6px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-3); }
+.filtro { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-radius: 14px; cursor: pointer; }
+.filtro:active { background: var(--papel-2); }
+.filtro .nombre { flex: 1; font-weight: 600; font-size: 15px; }
+.filtro .nombre small { display: block; font-weight: 400; font-size: 12px; color: var(--tinta-2); }
 .filtro.festivo { --c: var(--c-festivo); } .filtro.cumple { --c: var(--c-cumple); } .filtro.especial { --c: var(--c-especial); }
 .filtro.evento { --c: #2f6fde; } .filtro.cita { --c: #8e4ec6; } .filtro.tarea { --c: #30a46c; }
-.filtro[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.filtro:has(:not(:checked)) .burbuja { filter: grayscale(1); opacity: .5; }
+#abrir-filtros { position: relative; }
+#abrir-filtros.con-filtro::after { content: ""; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--hoy); }
+
+/* Burbuja con icono (tipo de día / evento) */
+.burbuja {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; font-size: 18px;
+  background: color-mix(in srgb, var(--c, var(--acento)) 16%, var(--papel));
+}
+/* Interruptor tipo switch */
+.interruptor {
+  appearance: none; -webkit-appearance: none; flex: none; margin: 0; cursor: pointer;
+  width: 44px; height: 26px; border-radius: 13px; background: var(--linea); position: relative; transition: background .18s;
+}
+.interruptor::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: translate .18s;
+}
+.interruptor:checked { background: var(--c, var(--acento)); }
+.interruptor:checked::after { translate: 18px 0; }
+
+/* ---------- Detalles visuales ---------- */
+/* Cabecera de cada mes con un tinte suave y su dibujito */
+.mes { border-top: 0; overflow: hidden; }
+.mes::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 46px; pointer-events: none;
+  background: linear-gradient(135deg, hsl(var(--tono) 80% 88%), hsl(calc(var(--tono) + 30) 80% 92%));
+  opacity: .9;
+}
+@media (prefers-color-scheme: dark) { .mes::before { background: linear-gradient(135deg, hsl(var(--tono) 35% 28%), hsl(calc(var(--tono) + 30) 30% 24%)); } }
+.mes > * { position: relative; }
+.mes > .tirador { position: absolute; }
+.mes-cab { justify-content: flex-start; gap: 6px; align-items: center; margin-bottom: 10px; }
+.mes-emoji { font-size: 16px; }
+.mes-cuenta { margin-left: auto; }
+.mes-cuenta:not(:empty) { background: var(--papel); color: var(--tinta-2); padding: 1px 7px; border-radius: 999px; font-weight: 600; }
+.mes-dias span.festivo, .mes-dias span.cumple, .mes-dias span.especial { border-radius: 9px; }
+
+/* Mes grande: icono del tipo de fecha en la esquina */
+.mes-grande .celda { position: relative; }
+.ic-fecha { position: absolute; top: 1px; right: 2px; font-size: 10px; line-height: 1; }
+
+/* Lista de eventos con burbuja de icono */
+.item { align-items: center; }
+.item .franja { align-self: stretch; }
+.item .burbuja { width: 34px; height: 34px; font-size: 16px; }
+
+/* Tarjeta "Hoy" de la agenda */
+.hoy-tarjeta {
+  margin: 4px 0 8px; padding: 16px; border-radius: 22px; color: var(--tinta);
+  background: linear-gradient(140deg, hsl(var(--tono) 85% 86%), hsl(calc(var(--tono) + 40) 80% 90%));
+  box-shadow: var(--sombra);
+}
+@media (prefers-color-scheme: dark) { .hoy-tarjeta { background: linear-gradient(140deg, hsl(var(--tono) 40% 28%), hsl(calc(var(--tono) + 40) 35% 22%)); } }
+.hoy-fecha { display: flex; align-items: center; gap: 12px; }
+.hoy-num { font-size: 44px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.hoy-fecha b { display: block; font-size: 17px; }
+.hoy-emoji { margin-left: auto; font-size: 34px; }
+.hoy-resumen { margin: 10px 0 0; color: var(--tinta-2); font-size: 14px; }
+.cuentas { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cuentas li {
+  display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 14px;
+  background: color-mix(in srgb, var(--papel) 75%, transparent);
+}
+.cuentas .burbuja { width: 32px; height: 32px; font-size: 16px; background: var(--papel); }
+.cuentas li > span:nth-child(2) { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cuentas small { display: block; font-weight: 400; font-size: 12px; color: var(--tinta-2); }
+.cuentas li > b { font-size: 13px; color: var(--acento); white-space: nowrap; }

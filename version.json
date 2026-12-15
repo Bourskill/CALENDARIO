@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.6",
+  "versionCode": 8,
+  "versionName": "1.7",
   "apk": "https://github.com/Bourskill/CALENDARIO/raw/main/apk/CalendarioSpace.apk",
-  "novedades": "La app ahora se actualiza sola: te avisa cuando hay una versión nueva."
+  "novedades": "Filtro en forma de lista con Todo/Nada, iconos, tarjeta de Hoy con cuentas regresivas y meses con más detalle."
 }

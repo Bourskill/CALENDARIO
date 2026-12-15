@@ -141,9 +141,12 @@ function fechasEspeciales(a) {
 const fechasDe = k => fechasEspeciales(+k.slice(0, 4)).get(k) || [];
 // Filtro "Ver": qué tipos de días se marcan (todos, salvo los que se apaguen).
 const FILTROS = [
-  ['festivo', 'Festivos'], ['cumple', 'Cumpleaños'], ['especial', 'Especiales'],
-  ['evento', 'Eventos'], ['cita', 'Citas'], ['tarea', 'Tareas'],
+  ['festivo', 'Festivos', '🎉', 'Fechas'], ['cumple', 'Cumpleaños', '🎂', 'Fechas'], ['especial', 'Fechas especiales', '⭐', 'Fechas'],
+  ['evento', 'Eventos', '📌', 'Lo mío'], ['cita', 'Citas', '👤', 'Lo mío'], ['tarea', 'Tareas', '✅', 'Lo mío'],
 ];
+const ICONO_FECHA = { festivo: '🎉', cumple: '🎂', especial: '⭐' };
+// Un dibujito por mes, como detalle en la cabecera de cada tarjeta.
+const EMOJI_MES = ['❄️', '💘', '🌱', '🌷', '🌸', '☀️', '🏖️', '🪁', '📚', '🎃', '🍂', '🎄'];
 const veo = t => estado.ajustes.ver?.[t] !== false;
 const visibles = lista => lista.filter(e => veo(e.ev.tipo || 'evento'));
 // El cuadro del día se rellena: festivo > cumpleaños > fecha especial.
@@ -186,7 +189,7 @@ function dibujarMeses() {
     }).join('');
     const actual = hoyK.startsWith(`${anio}-${String(m + 1).padStart(2, '0')}`) ? ' actual' : '';
     html += `<div class="mes${actual}" data-m="${m}" style="--tono:${tono(m)}">
-      <div class="mes-cab"><span class="mes-nombre">${L.MESES[m]}</span><span class="mes-cuenta">${cuenta ? cuenta : ''}</span></div>
+      <div class="mes-cab"><span class="mes-emoji" aria-hidden="true">${EMOJI_MES[m]}</span><span class="mes-nombre">${L.MESES[m]}</span><span class="mes-cuenta">${cuenta ? cuenta : ''}</span></div>
       <div class="mes-sem">${cab}</div><div class="mes-dias">${dias}</div><span class="tirador" aria-hidden="true"></span></div>`;
   }
   mundo.innerHTML = html;
@@ -400,21 +403,52 @@ $('#lupa').addEventListener('click', () => {
 });
 
 // Filtro "Ver"
-function dibujarFiltros() {
-  $('#filtros').innerHTML = FILTROS.map(([t, n]) =>
-    `<button class="filtro ${t}" data-t="${t}" aria-pressed="${veo(t)}"><i></i>${n}</button>`).join('');
+// Cuántos días de cada tipo hay en el año que se está viendo.
+function cuentasDelAnio() {
+  const c = Object.fromEntries(FILTROS.map(([t]) => [t, 0]));
+  for (const lista of fechasEspeciales(anio).values()) for (const f of lista) c[f.tipo] = (c[f.tipo] || 0) + 1;
+  const idx = L.indice(estado.eventos, `${anio}-01-01`, `${anio}-12-31`);
+  for (const lista of idx.values()) for (const e of lista) if (e.primero) c[e.ev.tipo || 'evento']++;
+  return c;
 }
-$('#filtros').addEventListener('click', e => {
-  const b = e.target.closest('[data-t]');
-  if (!b) return;
-  estado.ajustes.ver = { ...estado.ajustes.ver, [b.dataset.t]: !veo(b.dataset.t) };
+function dibujarFiltros() {
+  const c = cuentasDelAnio();
+  const encendidos = FILTROS.filter(([t]) => veo(t)).length;
+  let html = `<div class="filtros-cab"><b>Mostrar</b><span class="espacio"></span>
+    <button class="chip" data-todos="1"${encendidos === FILTROS.length ? ' disabled' : ''}>Todo</button>
+    <button class="chip" data-todos="0"${encendidos === 0 ? ' disabled' : ''}>Nada</button></div>`;
+  let grupo = '';
+  for (const [t, n, ic, g] of FILTROS) {
+    if (g !== grupo) html += `<div class="filtros-grupo">${grupo = g}</div>`;
+    html += `<label class="filtro ${t}"><span class="burbuja">${ic}</span><span class="nombre">${n}<small>${c[t] || 0} en ${anio}</small></span>
+      <input type="checkbox" class="interruptor" data-t="${t}"${veo(t) ? ' checked' : ''}></label>`;
+  }
+  $('#filtros').innerHTML = html;
+  $('#abrir-filtros').classList.toggle('con-filtro', encendidos < FILTROS.length);
+}
+$('#filtros').addEventListener('change', e => {
+  const t = e.target.dataset.t;
+  if (!t) return;
+  estado.ajustes.ver = { ...estado.ajustes.ver, [t]: e.target.checked };
   guardar(); dibujarFiltros(); redibujarFechas();
 });
-$('#abrir-filtros').addEventListener('click', () => {
-  const f = $('#filtros');
-  f.hidden = !f.hidden;
-  $('#abrir-filtros').setAttribute('aria-pressed', !f.hidden);
+$('#filtros').addEventListener('click', e => {
+  const b = e.target.closest('[data-todos]');
+  if (!b) return;
+  const si = b.dataset.todos === '1';
+  estado.ajustes.ver = Object.fromEntries(FILTROS.map(([t]) => [t, si]));
+  guardar(); dibujarFiltros(); redibujarFechas();
 });
+function mostrarFiltros(si) {
+  if (si) dibujarFiltros();
+  $('#filtros').hidden = !si;
+  $('#abrir-filtros').setAttribute('aria-pressed', si);
+}
+$('#abrir-filtros').addEventListener('click', e => { e.stopPropagation(); mostrarFiltros($('#filtros').hidden); });
+// Tocar fuera de la lista la cierra.
+addEventListener('pointerdown', e => {
+  if (!$('#filtros').hidden && !e.target.closest('#filtros, #abrir-filtros')) mostrarFiltros(false);
+}, true);
 
 // Doble toque en el fondo: acerca al doble en ese punto; si ya está muy cerca, encuadra todo.
 let ultimoToque = null;
@@ -655,7 +689,7 @@ function dibujarMesGrande() {
       return `<i style="--c:${colorDe(e.ev)}"${c ? ` class="${c}"` : ''}></i>`;
     }).join('') + (lista.length > 3 ? `<small>+${lista.length - 3}</small>` : '');
     const clases = ['celda', k === hoyK ? 'hoy' : '', k === mesVista.dia ? 'elegida' : '', ds === 0 || ds === 6 ? 'finde' : '', claseFecha(k, todos)].filter(Boolean).join(' ');
-    return `<button class="${clases}" data-d="${k}" aria-label="${L.textoFechaLarga(k)}${lista.length ? `, ${lista.length} eventos` : ''}"><span class="n">${+k.slice(8)}</span><span class="marcas">${marcas}</span></button>`;
+    return `<button class="${clases}" data-d="${k}" aria-label="${L.textoFechaLarga(k)}${lista.length ? `, ${lista.length} eventos` : ''}">${(cf => cf ? `<span class="ic-fecha" aria-hidden="true">${ICONO_FECHA[cf]}</span>` : '')(claseFecha(k, todos))}<span class="n">${+k.slice(8)}</span><span class="marcas">${marcas}</span></button>`;
   }).join('');
   $('#mes-grande').innerHTML = `<div class="sem">${iniciales().map(d => `<span>${d}</span>`).join('')}</div><div class="dias">${html}</div>`;
   dibujarDia(idx.get(mesVista.dia) || []);
@@ -790,7 +824,7 @@ $('#dia-todo').addEventListener('click', e => { const el = e.target.closest('[da
   });
 }
 
-const ICONO_TIPO = { cita: '👤 ', tarea: '', cumple: '🎂 ' };
+const ICONO_TIPO = { evento: '📌', cita: '👤', tarea: '✅', cumple: '🎂' };
 
 function itemHtml({ ev, ocurrencia, primero, ultimo }, dia) {
   const hecho = ev.tipo === 'tarea' && (ev.hechos || []).includes(ocurrencia);
@@ -810,7 +844,8 @@ function itemHtml({ ev, ocurrencia, primero, ultimo }, dia) {
   ].filter(Boolean).join(' · ');
   return `<li class="item${hecho ? ' hecho' : ''}" data-id="${ev.id}" data-oc="${ocurrencia}" style="--c:${colorDe(ev)}">
     <span class="franja"></span><span class="hora">${hora}</span>
-    <span class="texto"><b>${ICONO_TIPO[ev.tipo] || ''}${esc(ev.titulo)}</b>${detalle ? `<small>${esc(detalle)}</small>` : ''}</span>
+    <span class="burbuja" aria-hidden="true">${ICONO_TIPO[ev.tipo] || ICONO_TIPO.evento}</span>
+    <span class="texto"><b>${esc(ev.titulo)}</b>${detalle ? `<small>${esc(detalle)}</small>` : ''}</span>
     ${ev.tipo === 'tarea' ? `<button class="tilde" aria-label="${hecho ? 'Marcar pendiente' : 'Marcar hecha'}">${hecho ? '✓' : ''}</button>` : ''}
   </li>`;
 }
@@ -1008,7 +1043,28 @@ function dibujarAgenda() {
     html += `<ul class="lista">${lista.map(e => itemHtml(e, k)).join('')}</ul>`;
     if ((total += lista.length) > 300) break;
   }
-  $('#agenda-lista').innerHTML = html || `<p class="vacio">${q ? 'No encontré nada con eso.' : 'No hay nada en los próximos cuatro meses.'}</p>`;
+ $('#agenda-lista').innerHTML = (q ? '' : tarjetaHoy()) + (html || `<p class="vacio">${q ? 'No encontré nada con eso.' : 'No hay nada en los próximos cuatro meses.'}</p>`);
+}
+// Tarjeta de arriba de la agenda: hoy en grande y cuántos días faltan para lo que viene.
+function tarjetaHoy() {
+  const hoyK = L.hoy(), d = L.leer(hoyK);
+  const idx = L.indice(estado.eventos, hoyK, L.sumarDias(hoyK, 365));
+  const deHoy = (idx.get(hoyK) || []).length;
+  const faltan = k => { const n = L.diferenciaDias(hoyK, k); return n === 0 ? 'hoy' : n === 1 ? 'mañana' : `en ${n} días`; };
+  const proximos = [];
+  const prox = [...idx.keys()].sort().find(k => k > hoyK);
+  if (prox) { const e = idx.get(prox)[0].ev; proximos.push([ICONO_TIPO[e.tipo] || '📌', e.titulo, prox]); }
+  for (const [tipo, ic] of [['festivo', '🎉'], ['especial', '⭐']]) {
+    for (const a of [d.getFullYear(), d.getFullYear() + 1]) {
+      const k = [...fechasEspeciales(a).keys()].sort().find(k => k > hoyK && fechasDe(k).some(f => f.tipo === tipo));
+      if (k) { proximos.push([ic, fechasDe(k).find(f => f.tipo === tipo).nombre, k]); break; }
+    }
+  }
+  return `<div class="hoy-tarjeta" style="--tono:${tono(d.getMonth())}">
+    <div class="hoy-fecha"><span class="hoy-num">${d.getDate()}</span><span><b>${L.DIAS[d.getDay()]}</b>${L.MESES[d.getMonth()]} ${d.getFullYear()}</span><span class="hoy-emoji">${EMOJI_MES[d.getMonth()]}</span></div>
+    <p class="hoy-resumen">${deHoy ? `Tienes ${deHoy} ${deHoy === 1 ? 'cosa' : 'cosas'} para hoy` : 'Día libre: no tienes nada programado'}</p>
+    ${proximos.length ? `<ul class="cuentas">${proximos.map(([ic, t, k]) => `<li><span class="burbuja">${ic}</span><span>${esc(t)}<small>${L.textoFechaCorta(k)}</small></span><b>${faltan(k)}</b></li>`).join('')}</ul>` : ''}
+  </div>`;
 }
 $('#buscar').addEventListener('input', dibujarAgenda);
 $('#abrir-agenda').addEventListener('click', () => { dibujarAgenda(); abrirHoja('hoja-agenda'); });
@@ -1144,6 +1200,7 @@ $('#candado').addEventListener('click', () => {
 function cambiarAnio(a) {
   if (!Number.isFinite(a) || a < 1900 || a > 2200) return;
   anio = a; indiceAnio = null; dibujarMeses();
+  if (!$("#filtros").hidden) dibujarFiltros();
 }
 $('#anio-menos').addEventListener('click', () => cambiarAnio(anio - 1));
 $('#anio-mas').addEventListener('click', () => cambiarAnio(anio + 1));
