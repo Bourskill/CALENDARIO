@@ -51,6 +51,7 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Avisos a la hora exacta: en Android 13+ las apps de calendario lo tienen concedido. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 </manifest>

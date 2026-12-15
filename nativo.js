@@ -89,3 +89,24 @@ export const minimizar = () => llamar('App', 'minimizeApp').catch(() => {});
 export const actualizarPanel = proximos => llamar('PanelRapido', 'actualizar', { proximos }).catch(() => {});
 // 'agregado' | 'ya-estaba' | 'no-agregado' | 'no-disponible'
 export const pedirMosaico = () => llamar('PanelRapido', 'pedirAgregar').then(r => r.resultado).catch(() => 'no-disponible');
+
+/* ---------- Actualizaciones ---------- */
+const VERSION_URL = 'https://raw.githubusercontent.com/Bourskill/CALENDARIO/main/version.json';
+
+/** Devuelve la versión publicada si es más nueva que la instalada, o null. */
+export async function buscarActualizacion() {
+  if (!nativo) return null;
+  try {
+    const [info, r] = await Promise.all([
+      llamar('App', 'getInfo'),
+      fetch(`${VERSION_URL}?t=${Date.now()}`, { cache: 'no-store' }),
+    ]);
+    if (!r.ok) return null;
+    const remota = await r.json();
+    return Number(remota.versionCode) > Number(info.build) ? { ...remota, actual: info.version } : null;
+  } catch { return null; }
+}
+
+/** 'descargando' | 'permiso'. Avisa al terminar con alTerminarDescarga. */
+export const descargarActualizacion = url => llamar('Actualizador', 'descargarEInstalar', { url }).then(r => r.resultado);
+export const alTerminarDescarga = fn => window.Capacitor.addListener('Actualizador', 'descarga', d => fn(d.resultado));

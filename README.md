@@ -66,6 +66,8 @@ tienen instalada tomen la versión nueva.
 
 ## APK para Android
 
+Desde la versión 1.6 la app revisa `version.json` al abrirse y ofrece actualizarse sola. Para publicar una versión nueva: subir `versionCode` en `android/app/build.gradle`, compilar, copiar el APK a `apk/CalendarioSpace.apk` y poner el mismo `versionCode` en `version.json`.
+
 **Descargar:** [apk/CalendarioSpace.apk](https://github.com/Bourskill/CALENDARIO/raw/main/apk/CalendarioSpace.apk)
 (abrir el link desde el celular e instalar; Android pide permiso para apps de fuera de Play Store).
 

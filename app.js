@@ -1408,6 +1408,31 @@ if (N.nativo) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') actualizarPanel(); });
 }
 
+// Actualizaciones: al abrir, mira en GitHub si hay una versión nueva del APK.
+let ultimaRevision = 0;
+async function revisarActualizacion() {
+  if (Date.now() - ultimaRevision < 3600e3) return;
+  ultimaRevision = Date.now();
+  const nueva = await N.buscarActualizacion();
+  if (!nueva || estado.ajustes.omitirVersion === nueva.versionCode) return;
+  const r = await preguntar({
+    titulo: `Hay una actualización (${nueva.versionName})`,
+    texto: nueva.novedades || 'Hay una versión nueva de Calendario Space.',
+    opciones: [{ texto: 'Actualizar', valor: 'si' }, { texto: 'Más tarde', valor: 'luego' }, { texto: 'Omitir esta versión', valor: 'omitir' }],
+  });
+  if (r === 'omitir') { estado.ajustes.omitirVersion = nueva.versionCode; guardar(); return; }
+  if (r !== 'si') return;
+  const res = await N.descargarActualizacion(nueva.apk).catch(() => 'error');
+  if (res === 'permiso') tostada('Permití “instalar apps desconocidas” y tocá Actualizar otra vez');
+  else if (res === 'descargando') tostada('Descargando… se abrirá el instalador al terminar');
+  else tostada('No se pudo descargar la actualización');
+}
+if (N.nativo) {
+  N.alTerminarDescarga(r => { if (r !== 'listo') tostada('La descarga falló'); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisarActualizacion(); });
+  setTimeout(revisarActualizacion, 1500);
+}
+
 if (!N.nativo && 'serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => { /* sin modo sin conexión */ });
 }
