@@ -27,18 +27,26 @@
     <button class="boton-icono" id="anio-menos" aria-label="Año anterior">‹</button>
     <button class="anio" id="anio" aria-label="Elegir año"></button>
     <button class="boton-icono" id="anio-mas" aria-label="Año siguiente">›</button>
-    <span class="espacio"></span>
-    <button class="boton-icono" id="lupa" aria-label="Acercarse al mes" hidden>🔍</button>
-    <button class="boton-icono" id="abrir-filtros" aria-label="Filtrar tipos de días" aria-pressed="false">☷</button>
-    <button class="chip" id="ir-hoy">Hoy</button>
   </header>
+
+  <!-- Al alcance del pulgar: lo que se usa seguido queda abajo a la derecha -->
+  <div class="rapidos">
+    <button class="boton-icono" id="candado" aria-pressed="false"><span class="ic" aria-hidden="true"></span><span class="oculto"></span></button>
+    <button class="chip fuerte" id="ir-hoy">Hoy</button>
+  </div>
+  <!-- Mes señalado: acciones a un toque, sin buscarlas -->
+  <div class="senal" id="senal" hidden>
+    <b id="senal-nombre"></b>
+    <button class="chip" id="lupa" aria-label="Acercarse al mes">🔍 Acercar</button>
+    <button class="chip fuerte" id="senal-abrir">Abrir ›</button>
+  </div>
   <div class="filtros" id="filtros" hidden></div>
 
   <nav class="barra-abajo" aria-label="Acciones">
     <button class="accion" id="abrir-agenda"><span class="ic" aria-hidden="true">☰</span><span>Agenda</span></button>
-    <button class="accion" id="abrir-ordenar"><span class="ic" aria-hidden="true">⊞</span><span>Ordenar</span></button>
+    <button class="accion" id="abrir-filtros" aria-pressed="false"><span class="ic" aria-hidden="true">☷</span><span>Ver</span></button>
     <button class="mas" id="nuevo" aria-label="Nuevo evento">+</button>
-    <button class="accion" id="candado" aria-pressed="false"><span class="ic" aria-hidden="true"></span><span></span></button>
+    <button class="accion" id="abrir-ordenar"><span class="ic" aria-hidden="true">⊞</span><span>Ordenar</span></button>
     <button class="accion" id="abrir-ajustes"><span class="ic" aria-hidden="true">⚙</span><span>Ajustes</span></button>
   </nav>
 

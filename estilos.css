@@ -527,3 +527,29 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--acento);
 .cuentas li > span:nth-child(2) { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cuentas small { display: block; font-weight: 400; font-size: 12px; color: var(--tinta-2); }
 .cuentas li > b { font-size: 13px; color: var(--acento); white-space: nowrap; }
+
+/* ---------- Zona del pulgar ---------- */
+.barra-arriba { justify-content: center; }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rapidos {
+  position: fixed; z-index: 5; right: 12px; bottom: calc(max(12px, var(--abajo) + 6px) + 76px);
+  display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+}
+.rapidos .chip { padding: 10px 16px; box-shadow: var(--sombra-alta); }
+#candado .ic { font-size: 18px; }
+#candado[aria-pressed="true"] { background: var(--acento); }
+.senal {
+  position: fixed; z-index: 5; left: 12px; bottom: calc(max(12px, var(--abajo) + 6px) + 76px);
+  display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 14px; border-radius: 999px;
+  background: var(--papel); box-shadow: var(--sombra-alta); animation: aparecer .16s ease-out;
+  max-width: calc(100% - 110px);
+}
+.senal b { font-size: 15px; margin-right: 4px; white-space: nowrap; }
+.senal .chip { box-shadow: none; padding: 8px 12px; white-space: nowrap; }
+.senal .chip:not(.fuerte) { background: var(--papel-2); }
+/* La lista de filtros sale desde abajo, junto al botón "Ver" */
+.filtros { top: auto; left: 12px; right: auto; bottom: calc(max(12px, var(--abajo) + 6px) + 76px); transform-origin: bottom left;
+  max-height: calc(100% - var(--arriba) - 180px); }
+@media (min-width: 600px) { .filtros { left: 50%; translate: -50% 0; } }
+.accion.con-filtro .ic { color: var(--hoy); }
+#abrir-filtros.con-filtro::after { top: 2px; right: 16px; }

@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
+  "versionCode": 9,
+  "versionName": "1.8",
   "apk": "https://github.com/Bourskill/CALENDARIO/raw/main/apk/CalendarioSpace.apk",
-  "novedades": "Filtro en forma de lista con Todo/Nada, iconos, tarjeta de Hoy con cuentas regresivas y meses con más detalle."
+  "novedades": "Botones importantes abajo, al alcance del pulgar. Filtro en lista con Todo/Nada, iconos y tarjeta de Hoy con cuentas regresivas."
 }

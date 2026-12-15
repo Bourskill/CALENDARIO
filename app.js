@@ -390,9 +390,13 @@ function senalar(m) {
   senalado = m;
   $$('.mes.senalado').forEach(el => el.classList.remove('senalado'));
   if (m != null) tarjeta(m)?.classList.add('senalado');
-  $('#lupa').hidden = m == null;
-  if (m != null) $('#lupa').setAttribute('aria-label', `Acercarse a ${L.MESES[m]}`);
+  $('#senal').hidden = m == null;
+  if (m != null) {
+    $('#senal-nombre').textContent = L.MESES[m];
+    $('#lupa').setAttribute('aria-label', `Acercarse a ${L.MESES[m]}`);
+  }
 }
+$('#senal-abrir').addEventListener('click', () => { if (senalado != null) abrirMes(anio, senalado); });
 $('#lupa').addEventListener('click', () => {
   if (senalado == null) return;
   const r = rect(senalado), cerca = Math.min((innerWidth - 40) / r.w, (innerHeight - 220) / r.h, 1.6);
