@@ -1,9 +1,9 @@
 // Service worker: guarda la app para que abra sin conexión y muestra los avisos.
 // Al cambiar cualquier archivo de la app, subir VERSION para que se actualice.
-const VERSION = 'calendario-space-v14';
+const VERSION = 'calendario-space-v15';
 const ARCHIVOS = [
   './', 'index.html', 'estilos.css', 'app.js', 'logica.js', 'ics.js', 'nativo.js', 'festivos.js', 'voz.js', 'manifest.webmanifest',
-  'iconos/icono.svg', 'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/icono-180.png',
+  'iconos/icono.svg', 'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/icono-180.png', 'iconos/icono-enmascarable-512.png',
 ];
 
 self.addEventListener('install', e => {

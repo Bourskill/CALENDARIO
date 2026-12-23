@@ -103,3 +103,11 @@ npm run prueba
 - `ics.js` — exportar e importar iCalendar.
 - `app.js` — interfaz: lienzo y gestos, vista de mes, editor, agenda, avisos y ajustes.
 - `sw.js` — funcionamiento sin conexión y apertura de la app al tocar un aviso.
+
+## Íconos
+
+Todos los íconos (web y Android, incluida la versión de un solo color de Android 13+ y la de la pantalla de inicio) salen de un único diseño en `scripts/iconos.mjs`. Para regenerarlos después de cambiar el diseño:
+
+```bash
+npm run iconos
+```

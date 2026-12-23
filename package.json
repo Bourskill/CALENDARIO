@@ -5,10 +5,11 @@
     "prueba": "node --test pruebas/*.test.mjs",
     "web": "node scripts/copiar-web.mjs",
     "android": "node scripts/copiar-web.mjs && cap sync android",
-    "apk": "npm run android && cd android && ./gradlew assembleRelease"
+    "apk": "npm run android && cd android && ./gradlew assembleRelease",
+    "iconos": "node scripts/iconos.mjs"
   },
   "name": "lienzo-calendario",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "dependencies": {
     "@capacitor/android": "8.6.3",
     "@capacitor/app": "8.1.2",
@@ -18,6 +19,7 @@
     "@capacitor/share": "8.0.3"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.6.3"
+    "@capacitor/cli": "8.6.3",
+    "@resvg/resvg-js": "^2.6.2"
   }
 }

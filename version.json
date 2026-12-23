@@ -1,6 +1,6 @@
 {
-  "versionCode": 13,
-  "versionName": "2.2",
+  "versionCode": 14,
+  "versionName": "2.3",
   "apk": "https://github.com/Bourskill/CALENDARIO/raw/main/apk/CalendarioSpace.apk",
-  "novedades": "Nuevo: anota recordatorios por voz con el botón 🎙️. La app entiende fechas, horas, repeticiones, cumpleaños y lo importante."
+  "novedades": "Ícono nuevo. Incluye recordatorios por voz (🎙️) y avisos con 30 días de anticipación."
 }
