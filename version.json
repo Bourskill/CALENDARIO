@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "2.1",
+  "versionCode": 13,
+  "versionName": "2.2",
   "apk": "https://github.com/Bourskill/CALENDARIO/raw/main/apk/CalendarioSpace.apk",
-  "novedades": "Avisos con anticipación (30 días por defecto, ajustable en Ajustes) para festivos, fechas especiales, cumpleaños y lo que marques como importante."
+  "novedades": "Nuevo: anota recordatorios por voz con el botón 🎙️. La app entiende fechas, horas, repeticiones, cumpleaños y lo importante."
 }

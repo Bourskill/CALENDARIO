@@ -5,6 +5,7 @@ import * as L from './logica.js';
 import { exportarIcs, importarIcs } from './ics.js';
 import * as N from './nativo.js';
 import * as F from './festivos.js';
+import * as V from './voz.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -1161,6 +1162,77 @@ function tarjetaHoy() {
   </div>`;
 }
 $('#buscar').addEventListener('input', dibujarAgenda);
+
+// ---------------------------------------------------------------------------
+// Recordatorios por voz: dictas, la app interpreta y tú confirmas.
+
+let pendientesVoz = [];
+function resumenVoz(p) {
+  const d = L.leer(p.fecha), hoyK = L.hoy();
+  const dia = p.fecha === hoyK ? 'Hoy' : p.fecha === L.sumarDias(hoyK, 1) ? 'Mañana' : `${L.DIAS[d.getDay()]} ${d.getDate()} de ${L.MESES[d.getMonth()].toLowerCase()}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}`;
+  return [dia, p.todoElDia ? 'todo el día' : `${p.horaInicio}–${p.horaFin}`, L.textoRepeticion(p.repetir),
+    p.aviso != null ? `🔔 ${L.textoAviso(p.aviso)}` : '', p.importante ? '⭐ importante' : ''].filter(Boolean).join(' · ');
+}
+function dibujarVoz() {
+  $('#voz-lista').innerHTML = pendientesVoz.map((p, i) => `<li class="voz-item" style="--c:${COLOR_TIPO[p.tipo]}">
+    <span class="burbuja">${ICONO_TIPO[p.tipo] || '📌'}</span>
+    <span class="texto"><input class="voz-titulo" data-i="${i}" value="${esc(p.titulo)}" aria-label="Título"><small>${esc(resumenVoz(p))}</small><small class="voz-oido">«${esc(p.oido)}»</small></span>
+    <span class="voz-acciones">
+      <button class="chip fuerte" data-guardar="${i}">Guardar</button>
+      <button class="chip" data-editar="${i}">Editar</button>
+      <button class="boton-icono" data-quitar="${i}" aria-label="Descartar">✕</button>
+    </span></li>`).join('');
+  $('#voz-guardar-todo').hidden = pendientesVoz.length < 2;
+}
+function agregarDictado(texto) {
+  const partes = V.separar(texto);
+  for (const t of partes.length ? partes : [texto]) pendientesVoz.unshift({ ...V.interpretar(t), oido: t });
+  dibujarVoz();
+}
+function guardarVoz(i) {
+  const p = pendientesVoz[i];
+  const ev = {
+    id: nuevoId(), creado: Date.now(), excepciones: [], hechos: [], con: '', lugar: '', notas: '', color: null,
+    titulo: p.titulo, tipo: p.tipo, todoElDia: p.todoElDia, fecha: p.fecha, hasta: null,
+    horaInicio: p.horaInicio, horaFin: p.horaFin, repetir: p.repetir, importante: p.importante,
+    aviso: p.aviso ?? (p.todoElDia ? null : estado.ajustes.avisoDefecto),
+  };
+  estado.eventos.push(ev);
+  pendientesVoz.splice(i, 1);
+  cambio(); dibujarVoz();
+  return ev;
+}
+async function escucharYAnotar() {
+  const mic = $('#microfono');
+  if (!N.hayVoz()) { tostada('Este navegador no reconoce voz; escríbelo abajo'); $('#voz-texto').focus(); return; }
+  mic.classList.add('escuchando');
+  try {
+    const [texto] = await N.escucharVoz();
+    if (texto) { agregarDictado(texto); navigator.vibrate?.(20); }
+  } catch (e) {
+    tostada(/SIN_VOZ|not-allowed/.test(String(e?.message || e?.code || e)) ? 'No hay reconocimiento de voz disponible' : 'No te entendí, intenta otra vez');
+  } finally { mic.classList.remove('escuchando'); }
+}
+$('#abrir-voz').addEventListener('click', () => { dibujarVoz(); abrirHoja('hoja-voz'); setTimeout(escucharYAnotar, 350); });
+$('#microfono').addEventListener('click', escucharYAnotar);
+$('#voz-escribir').addEventListener('submit', e => {
+  e.preventDefault();
+  const t = $('#voz-texto').value.trim();
+  if (t) { agregarDictado(t); $('#voz-texto').value = ''; }
+});
+$('#voz-lista').addEventListener('input', e => { const i = e.target.dataset.i; if (i != null) pendientesVoz[i].titulo = e.target.value; });
+$('#voz-lista').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.guardar != null) { guardarVoz(+b.dataset.guardar); tostada('Guardado ✓'); }
+  else if (b.dataset.editar != null) { const ev = guardarVoz(+b.dataset.editar); abrirEditor(ev, null, ev.fecha); }
+  else if (b.dataset.quitar != null) { pendientesVoz.splice(+b.dataset.quitar, 1); dibujarVoz(); }
+});
+$('#voz-guardar-todo').addEventListener('click', () => {
+  const n = pendientesVoz.length;
+  while (pendientesVoz.length) guardarVoz(0);
+  tostada(`${n} recordatorios guardados ✓`);
+});
 $('#abrir-agenda').addEventListener('click', () => { dibujarAgenda(); abrirHoja('hoja-agenda'); });
 
 // ---------------------------------------------------------------------------

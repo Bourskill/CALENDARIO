@@ -579,3 +579,29 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--acento);
 .chip-check input:disabled + span { opacity: .45; }
 .importante { margin-top: -4px; }
 .boton.fuerte { background: var(--acento); color: var(--acento-tinta); }
+
+/* ---------- Voz ---------- */
+.voz-boton { font-size: 20px; box-shadow: var(--sombra-alta); }
+.hoja-cuerpo.voz { display: flex; flex-direction: column; align-items: stretch; }
+.microfono {
+  align-self: center; width: 112px; height: 112px; border-radius: 50%; border: 0; margin: 18px 0 10px;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--acento) 70%, #fff), var(--acento));
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--acento) 45%, transparent); font-size: 46px;
+}
+.microfono.escuchando { animation: latido 1s ease-in-out infinite; }
+@keyframes latido { 50% { box-shadow: 0 0 0 18px color-mix(in srgb, var(--acento) 18%, transparent); scale: 1.05; } }
+.voz-pista { text-align: center; margin: 0 8px 14px; font-weight: 600; }
+.voz-pista small { display: block; margin-top: 6px; font-weight: 400; color: var(--tinta-2); font-size: 13px; }
+.voz-escribir { display: flex; gap: 8px; margin-bottom: 14px; }
+.voz-escribir .campo { flex: 1; min-width: 0; }
+.voz-lista { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.voz-item {
+  display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; padding: 12px; border-radius: 16px;
+  background: var(--papel); box-shadow: var(--sombra); border-left: 4px solid var(--c); animation: aparecer .2s ease-out;
+}
+.voz-item .texto { min-width: 0; }
+.voz-titulo { width: 100%; border: 0; background: transparent; font-weight: 700; font-size: 16px; padding: 2px 0; border-bottom: 1px dashed var(--linea); }
+.voz-item small { display: block; color: var(--tinta-2); font-size: 13px; margin-top: 4px; }
+.voz-oido { font-style: italic; color: var(--tinta-3) !important; }
+.voz-acciones { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.voz-acciones .boton-icono { width: 36px; height: 36px; font-size: 16px; }

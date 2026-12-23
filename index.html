@@ -31,6 +31,7 @@
 
   <!-- Al alcance del pulgar: lo que se usa seguido queda abajo a la derecha -->
   <div class="rapidos">
+    <button class="boton-icono voz-boton" id="abrir-voz" aria-label="Anotar por voz">🎙️</button>
     <button class="boton-icono" id="candado" aria-pressed="false"><span class="ic" aria-hidden="true"></span><span class="oculto"></span></button>
     <button class="chip fuerte" id="ir-hoy">Hoy</button>
   </div>
@@ -91,6 +92,21 @@
     <div class="hoja-cuerpo">
       <input type="search" id="buscar" class="campo" placeholder="Buscar eventos, citas, lugares…" autocomplete="off">
       <div id="agenda-lista"></div>
+    </div>
+  </section>
+
+  <section class="hoja" id="hoja-voz" aria-label="Recordatorios por voz">
+    <header class="hoja-cab">
+      <button class="boton-icono volver" aria-label="Volver">←</button>
+      <h2>Por voz</h2>
+      <span class="espacio"></span>
+    </header>
+    <div class="hoja-cuerpo voz">
+      <button class="microfono" id="microfono" aria-label="Hablar"><span>🎙️</span></button>
+      <p class="voz-pista" id="voz-pista">Toca y dime tu recordatorio.<br><small>«Mañana a las 3 de la tarde cita con el dentista» · «Todos los lunes a las 7 gimnasio» · «El 14 de febrero cumpleaños de Ana, importante»</small></p>
+      <form class="voz-escribir" id="voz-escribir"><input class="campo" id="voz-texto" placeholder="…o escríbelo aquí" autocomplete="off"><button class="chip fuerte">Interpretar</button></form>
+      <ul class="voz-lista" id="voz-lista"></ul>
+      <button class="boton fuerte" id="voz-guardar-todo" hidden>Guardar todos</button>
     </div>
   </section>
 

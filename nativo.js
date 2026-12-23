@@ -110,3 +110,20 @@ export async function buscarActualizacion() {
 /** 'descargando' | 'permiso'. Avisa al terminar con alTerminarDescarga. */
 export const descargarActualizacion = url => llamar('Actualizador', 'descargarEInstalar', { url }).then(r => r.resultado);
 export const alTerminarDescarga = fn => window.Capacitor.addListener('Actualizador', 'descarga', d => fn(d.resultado));
+
+/* ---------- Voz ---------- */
+/** Abre el dictado del teléfono y devuelve las transcripciones posibles ([] si se canceló). */
+export async function escucharVoz() {
+  if (nativo) return (await llamar('Voz', 'escuchar', { idioma: 'es-CO' })).textos || [];
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!R) throw new Error('SIN_VOZ');
+  return new Promise((ok, mal) => {
+    const r = new R();
+    r.lang = 'es-CO'; r.maxAlternatives = 3; r.interimResults = false;
+    r.onresult = e => ok([...e.results[0]].map(x => x.transcript));
+    r.onerror = e => (e.error === 'no-speech' || e.error === 'aborted' ? ok([]) : mal(new Error(e.error)));
+    r.onend = () => ok([]);
+    r.start();
+  });
+}
+export const hayVoz = () => nativo || !!(window.SpeechRecognition || window.webkitSpeechRecognition);
