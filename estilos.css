@@ -564,3 +564,18 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--acento);
 .item.deslizando[data-lado="hecho"] { box-shadow: -18px 0 0 -6px #30a46c, var(--sombra); }
 .mes-grande .celda { -webkit-touch-callout: none; }
 .ayuda-gestos { margin: 10px 4px 0; font-size: 12px; color: var(--tinta-3); text-align: center; }
+
+/* ---------- Aviso con anticipación ---------- */
+.rango { width: 100%; accent-color: var(--acento); margin: 2px 0 8px; }
+.anticipo b { color: var(--acento); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.anticipo-tipos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.chip-check { position: relative; cursor: pointer; }
+.chip-check input { position: absolute; opacity: 0; pointer-events: none; }
+.chip-check span {
+  display: inline-block; padding: 7px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  background: var(--papel-2); color: var(--tinta-2); border: 1.5px solid transparent;
+}
+.chip-check input:checked + span { background: color-mix(in srgb, var(--acento) 14%, var(--papel)); color: var(--tinta); border-color: var(--acento); }
+.chip-check input:disabled + span { opacity: .45; }
+.importante { margin-top: -4px; }
+.boton.fuerte { background: var(--acento); color: var(--acento-tinta); }

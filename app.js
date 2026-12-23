@@ -30,7 +30,7 @@ function cargar() {
     capas: [...Array(12).keys()],
     escalas: unos(),
     vista: null,
-    ajustes: { inicioSemana: 1, bloqueado: false, guias: true, pais: 'CO', especiales: true, ver: {}, avisoDefecto: 15, pistaVista: false },
+    ajustes: { inicioSemana: 1, bloqueado: false, guias: true, pais: 'CO', especiales: true, ver: {}, avisoDefecto: 15, pistaVista: false, anticipo: 30, anticipoTipos: { festivo: true, especial: true, cumple: true, importante: true } },
     ordenes: [],
     avisados: {},
   };
@@ -984,6 +984,9 @@ function abrirEditor(ev, fecha, ocurrencia = null, hora = null) {
   form.repHasta.value = d.repetir?.hasta || '';
   diasElegidos = [...(d.repetir?.dias || [])];
   form.aviso.value = d.aviso == null ? -1 : d.aviso;
+  form.importante.checked = !!d.importante;
+  form.querySelector('.importante').hidden = d.tipo === 'cumple';
+  $('#ayuda-importante').textContent = diasAnticipo() ? `Te aviso ${textoDias(diasAnticipo())} antes` : 'El aviso anticipado está apagado en Ajustes';
   if (form.aviso.selectedIndex < 0) form.aviso.value = -1;
   form.con.value = d.con || '';
   form.lugar.value = d.lugar || '';
@@ -1040,12 +1043,24 @@ $('#colores').addEventListener('click', e => {
 });
 
 form.addEventListener('submit', e => { e.preventDefault(); guardarEditor(); });
+// Los cumpleaños siempre se avisan con anticipación; no hace falta marcarlos.
+form.addEventListener('change', e => { if (e.target.name === 'tipo') form.querySelector('.importante').hidden = form.tipo.value === 'cumple'; });
 $('#guardar').addEventListener('click', guardarEditor);
 
-function guardarEditor() {
+async function guardarEditor() {
   const titulo = form.titulo.value.trim();
   if (!titulo) { form.titulo.focus(); tostada('Pon un título'); return; }
   if (!form.fecha.value) { tostada('Falta la fecha'); return; }
+  // Al crear algo nuevo se pregunta si es importante (salvo cumpleaños o si ya se marcó).
+  if (!editando.ev && form.tipo.value !== 'cumple' && !form.importante.checked && diasAnticipo()) {
+    const r = await preguntar({
+      titulo: '¿Es importante?',
+      texto: `Si lo es, te aviso ${textoDias(diasAnticipo())} antes para que te prepares.`,
+      opciones: [{ texto: `⭐ Sí, avisarme ${textoDias(diasAnticipo())} antes`, valor: 'si', clase: 'fuerte' }, { texto: 'No', valor: 'no' }],
+    });
+    if (r == null) return;
+    form.importante.checked = r === 'si';
+  }
   const frec = form.frec.value;
   const aviso = +form.aviso.value;
   const datos = {
@@ -1067,6 +1082,7 @@ function guardarEditor() {
     lugar: form.lugar.value.trim(),
     notas: form.notas.value.trim(),
     color: colorElegido,
+    importante: form.tipo.value !== 'cumple' && form.importante.checked,
   };
   if (editando.ev) Object.assign(editando.ev, datos);
   else estado.eventos.push({ id: nuevoId(), creado: Date.now(), excepciones: [], hechos: [], ...datos });
@@ -1331,6 +1347,16 @@ function programarAvisos() {
     if (espera <= 0) dispararAviso(a);
     else temporizadores.push(setTimeout(() => dispararAviso(a), espera));
   }
+  for (const a of anticipados(ahora - 2 * 3600e3, ahora + 36 * 3600e3)) {
+    if (estado.avisados[a.id]) continue;
+    const disparar = () => {
+      estado.avisados[a.id] = Date.now(); guardar();
+      if (document.visibilityState === 'visible') tostada(`🔔 ${a.titulo} — ${a.cuerpo}`);
+      mostrarNotificacion(a.titulo, a.cuerpo, a.id);
+    };
+    const espera = a.en - ahora;
+    if (espera <= 0) disparar(); else temporizadores.push(setTimeout(disparar, espera));
+  }
   for (const [id, t] of Object.entries(estado.avisados)) if (t < ahora - 3 * 864e5) delete estado.avisados[id];
 }
 
@@ -1351,9 +1377,64 @@ function programarAvisosNativos() {
     const ahora = Date.now();
     const lista = L.avisosEntre(estado.eventos, ahora, ahora + 90 * 864e5)
       .map(a => ({ id: a.id, titulo: a.ev.titulo, cuerpo: cuerpoAviso(a.ev, a.ocurrencia), en: a.en }));
-    N.sincronizarAvisos(lista);
+    // Primero los anticipados (pocos y valiosos), después los avisos comunes.
+    N.sincronizarAvisos([...anticipados(ahora, ahora + 120 * 864e5), ...lista].sort((a, b) => a.en - b.en));
   }, 300);
 }
+
+// ---- Avisos con anticipación (festivos, especiales, cumpleaños e importantes) ----
+const diasAnticipo = () => Math.max(0, Math.min(90, estado.ajustes.anticipo ?? 30));
+const textoDias = n => n === 1 ? '1 día' : n % 7 === 0 && n <= 28 ? (n === 7 ? '1 semana' : `${n / 7} semanas`) : `${n} días`;
+const TIPOS_ANTICIPO = [['festivo', '🎉 Festivos'], ['especial', '⭐ Fechas especiales'], ['cumple', '🎂 Cumpleaños'], ['importante', '📌 Importantes']];
+const anticipoDe = t => estado.ajustes.anticipoTipos?.[t] !== false;
+// Avisos que suenan a las 9:00, N días antes de cada fecha, entre desdeMs y hastaMs.
+function anticipados(desdeMs, hastaMs) {
+  const n = diasAnticipo();
+  if (!n) return [];
+  const salida = [];
+  const sumar = (k, icono, nombre, tipo, id) => {
+    const d = L.leer(L.sumarDias(k, -n)); d.setHours(9, 0, 0, 0);
+    const en = d.getTime();
+    if (en < desdeMs || en > hastaMs) return;
+    const fecha = L.leer(k);
+    salida.push({
+      id: `ant|${id}|${k}|${n}`, en,
+      titulo: `${icono} ${nombre}`,
+      cuerpo: `Faltan ${textoDias(n)}: ${L.DIAS[fecha.getDay()].toLowerCase()} ${fecha.getDate()} de ${L.MESES[fecha.getMonth()].toLowerCase()}${tipo === 'festivo' ? ' (festivo)' : ''}`,
+    });
+  };
+  const desdeK = L.sumarDias(L.clave(new Date(desdeMs)), n - 1), hastaK = L.sumarDias(L.clave(new Date(hastaMs)), n + 1);
+  for (let a = +desdeK.slice(0, 4); a <= +hastaK.slice(0, 4); a++) {
+    for (const [k, lista] of fechasEspeciales(a)) {
+      if (k < desdeK || k > hastaK) continue;
+      for (const f of lista) if (anticipoDe(f.tipo)) sumar(k, f.tipo === 'festivo' ? '🎉' : '⭐', f.nombre, f.tipo, f.nombre);
+    }
+  }
+  for (const ev of estado.eventos) {
+    const t = ev.tipo === 'cumple' ? 'cumple' : ev.importante ? 'importante' : null;
+    if (!t || !anticipoDe(t)) continue;
+    for (const oc of L.ocurrencias(ev, desdeK, hastaK)) sumar(oc, t === 'cumple' ? '🎂' : '⭐', ev.titulo, t, ev.id);
+  }
+  return salida;
+}
+function dibujarAnticipo() {
+  const n = diasAnticipo();
+  $('#anticipo').value = n;
+  $('#anticipo-valor').textContent = n ? textoDias(n) : 'Apagado';
+  $('#anticipo-tipos').innerHTML = TIPOS_ANTICIPO.map(([t, nombre]) =>
+    `<label class="chip-check"><input type="checkbox" data-t="${t}"${anticipoDe(t) ? ' checked' : ''}${n ? '' : ' disabled'}><span>${nombre}</span></label>`).join('');
+}
+$('#anticipo').addEventListener('input', e => {
+  estado.ajustes.anticipo = +e.target.value;
+  $('#anticipo-valor').textContent = +e.target.value ? textoDias(+e.target.value) : 'Apagado';
+});
+$('#anticipo').addEventListener('change', () => { guardar(); dibujarAnticipo(); programarAvisos(); });
+$('#anticipo-tipos').addEventListener('change', e => {
+  const t = e.target.dataset.t;
+  if (!t) return;
+  estado.ajustes.anticipoTipos = { ...estado.ajustes.anticipoTipos, [t]: e.target.checked };
+  guardar(); programarAvisos();
+});
 
 function dispararAviso({ ev, ocurrencia, id }) {
   estado.avisados[id] = Date.now();
@@ -1418,6 +1499,7 @@ setInterval(programarAvisos, 3600e3);
 function dibujarAjustes() {
   dibujarEstadoAvisos();
   $('#aviso-defecto').value = estado.ajustes.avisoDefecto ?? -1;
+  dibujarAnticipo();
   $('#inicio-semana').value = estado.ajustes.inicioSemana;
   $('#especiales').checked = estado.ajustes.especiales;
   const sel = $('#pais');

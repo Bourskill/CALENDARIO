@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "2.0",
+  "versionCode": 12,
+  "versionName": "2.1",
   "apk": "https://github.com/Bourskill/CALENDARIO/raw/main/apk/CalendarioSpace.apk",
-  "novedades": "Todos los textos ahora hablan de tú. Incluye los atajos: desliza para borrar o marcar, mantén apretado un día o el + para crear rápido."
+  "novedades": "Avisos con anticipación (30 días por defecto, ajustable en Ajustes) para festivos, fechas especiales, cumpleaños y lo que marques como importante."
 }
