@@ -1,0 +1,14 @@
+{
+  "versionCode": 15,
+  "versionName": "1.5",
+  "contenido": {
+    "numero": 7,
+    "nombre": "1.9",
+    "minimo": 15,
+    "novedades": "Calendario nuevo: cada día con su dibujo, pasas con el dedo y ves tu jornada. Finanzas: otra fecha, más iconos y tu patrimonio. Insignias de Ejercicio, Teatro e Idiomas. Sin barra abajo.",
+    "url": "https://github.com/Bourskill/CALENDARIO/releases/download/constelacion/contenido-7.gz",
+    "firma": "q9s106VsbFcbebxGDtU849rtyxSEEdiKkvqtijpr8bJXH8T8ZpVYw5nQk3GWQa3lza/wi4lO771q6fgoCVzRK7W44LkotteLUo5ayy3Yao7Iz0oUTyF6nCGmC3NwmYNGSz3QOLxIGrKsR432M00NdOJgqOoQVOXD4+ni+XpP5zguWYoHmx5jqhwbtrhehNlCjc/UJgqrxAe3BYLjf/xp3lGfnfXsUKAb7Hwf+OM56D3IyJL6WfVcB+ELX3AKNj2ZVHfM3FSSeL+yP7t9Oc9bZ3fbl0UTR9fHXVz7V2+9l9DxA3q8IlQ5JbYCBZbW2go3qZMm0vVKPo+kRSi1LRNQWchjtZp81uAsUUolHa9t6+sLLwi+v0IVLaIoK3haemvegErr7XL9fW9P53Fnt3chLrrT7K6HW2f+ZvZJYNy2RkWCALS0PgDhnZJmsfQNQJSFfm5+/jbeSZnMvXYEMaefvKW9AXrzl39dDzEh78DBNHmaplgelXgoHM3NlleTwNCEqTQCeXfpZ6b4kqiR22IceBPm+SA/Fpszs334guVOmbJOUaK81y0EGsbqh1f5FahJm2vhWdOZxJp0ZreIVdgi5oN0nTuWuNeM+XJRpP/PA2hRpevVK6CK117Am2BKz72mWshG+Em+nhwQXpuO2N9mn7fYv2U+FRY43l8sdBQEmWs="
+  },
+  "novedades": "Las próximas novedades llegan solas: la app las baja y las estrenas con un toque, sin instalar nada. Si una llegara a fallar, vuelve sola a la anterior. Tus datos se conservan.",
+  "apk": "https://github.com/Bourskill/CALENDARIO/releases/download/constelacion/Constelacion-1.5.apk"
+}

@@ -1,0 +1,25 @@
+# Pasa a la publicación «constelacion» los archivos de esta rama. La llena movil/publicar-github.mjs del repositorio privado.
+name: Recibir Constelación
+on:
+  push:
+    branches: [publicar-constelacion, ensayo-constelacion]
+permissions:
+  contents: write
+jobs:
+  recibir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - if: github.ref_name == 'ensayo-constelacion'
+        run: |
+          date > ensayo.txt
+          gh release upload constelacion ensayo.txt --clobber -R "$GITHUB_REPOSITORY"
+          gh release delete-asset constelacion ensayo.txt -y -R "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: '${{ github.token }}' }
+      # version.json va al final, para que ningún teléfono vea una versión que aún no se puede bajar
+      - if: github.ref_name == 'publicar-constelacion'
+        run: |
+          gh release upload constelacion contenido-*.gz --clobber -R "$GITHUB_REPOSITORY"
+          gh release upload constelacion version.json --clobber -R "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: '${{ github.token }}' }
